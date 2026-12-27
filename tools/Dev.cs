@@ -284,6 +284,7 @@ namespace LetThereBeLight
             KeepsSkippedScreen(check);
             KeepsLaptop(check);
             KeepsTrying(check);
+            SurvivesBrokenScan(check);
             return bad;
         }
 
@@ -457,6 +458,22 @@ namespace LetThereBeLight
                 Thread.Sleep(150);
                 check("nothing is asked right after sleep", bench.Hardware.Scans, scans);
                 check("screens are read once they had time to wake", bench.Wait(() => bench.Hardware.Scans > scans) ? 1 : 0, 1);
+            }
+        }
+
+        static void SurvivesBrokenScan(Action<string, double, double> check)
+        {
+            using (var bench = new Bench("A", "B"))
+            {
+                bench.Engine.Retries = new int[0];
+                bench.Start();
+                bench.Hardware.Broken.Add("A");
+                bench.Scan();
+                bench.Engine.Set("B", 25);
+                check("sliders still work after a broken search", bench.Wait(() => bench.Hardware.Level["B"] == 25) ? 25 : -1, 25);
+                bench.Hardware.Broken.Clear();
+                bench.Scan();
+                check("a broken search leaves nothing open", bench.Hardware.Live, 2);
             }
         }
 

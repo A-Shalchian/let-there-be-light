@@ -209,13 +209,19 @@ namespace LetThereBeLight
 
         bool Scan()
         {
+            var old = displays;
+            var found = new List<Display>();
+            bool complete;
+            try { complete = Scan(found); } catch { Release(found); throw; }
+            Release(old);
+            return complete;
+        }
+
+        bool Scan(List<Display> found)
+        {
             long started = clock.ElapsedMilliseconds;
             var names = hardware.Names();
             var levels = hardware.Panels();
-            var found = new List<Display>();
-            List<Display> old;
-            lock (gate) old = displays;
-            Release(old);
             var monitors = hardware.Monitors();
             bool complete = monitors.Count > 0;
 
@@ -232,6 +238,7 @@ namespace LetThereBeLight
                 {
                     string key = i < keys.Count ? keys[i] : h + ":" + i;
                     var d = new Display { Id = key, Handle = handles[i] };
+                    found.Add(d);
                     known.TryGetValue(key, out var last);
                     bool panel = levels.TryGetValue(key, out int level);
                     d.Internal = panel || last?.Internal == true;
@@ -242,7 +249,6 @@ namespace LetThereBeLight
                         complete = false;
                         if (last != null) { d.Max = last.Max; d.Value = last.Value; d.Ok = true; }
                     }
-                    found.Add(d);
                 }
             }
 
