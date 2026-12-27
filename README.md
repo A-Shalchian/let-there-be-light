@@ -4,7 +4,7 @@ A brightness slider for every screen on Windows, behind one sun icon next to the
 
 ![The Horizon theme](site/media/horizon-dark.webp)
 
-[Download the installer](https://github.com/A-Shalchian/let-there-be-light/releases/latest/download/LetThereBeLight-Setup.exe) or see the [website](https://lettherebelight-app.vercel.app).
+[Download the installer](https://github.com/A-Shalchian/let-there-be-light/releases/latest/download/LetThereBeLight-Setup.exe) or see the [website](https://light.itsarash.dev).
 
 ## What it does
 
@@ -13,7 +13,7 @@ A brightness slider for every screen on Windows, behind one sun icon next to the
 - Auto brightness fades between a day level and a night level at times you set. It goes by the clock, not by the light in the room.
 - Six themes, each dark or light, and 16 tray icons.
 
-The installer is about 140 KB. It is not code signed, so Windows may show a warning.
+The installer is about 195 KB. It is not code signed, so Windows may show a warning.
 
 ## Build it
 
