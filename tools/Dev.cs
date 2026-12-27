@@ -281,7 +281,7 @@ namespace LetThereBeLight
             queue.Put("a", 77);
             queue.Take(out string x, out int newest);
             check("only the newest value is sent", x == "a" ? newest : 77, 77);
-            var groups = new Action<Action<string, double, double>>[] { AddsUpWheelSteps, MakesPersianShortcut, StopsTheOldCopy, WaitsForLockedFile, RemovesEverything, KeepsLastValue, ReachesEveryScreen, KeepsSkippedScreen, KeepsLaptop, KeepsTrying, SurvivesBrokenScan, GivesUpOnRefusals };
+            var groups = new Action<Action<string, double, double>>[] { AddsUpWheelSteps, MakesPersianShortcut, StopsTheOldCopy, WaitsForLockedFile, RemovesEverything, KeepsLastValue, ReachesEveryScreen, KeepsSkippedScreen, KeepsLaptop, KeepsTrying, SurvivesBrokenScan, GivesUpOnRefusals, DropsDeadScreen, KeepsWriteOnlyScreen };
             Task.WaitAll(groups.Select(g => Task.Factory.StartNew(() => g(check), TaskCreationOptions.LongRunning)).ToArray());
             return bad;
         }
@@ -554,6 +554,76 @@ namespace LetThereBeLight
                 bench.Hardware.Broken.Clear();
                 bench.Scan();
                 check("a broken search leaves nothing open", bench.Hardware.Live, 2);
+            }
+        }
+
+        static void DropsDeadScreen(Action<string, double, double> check)
+        {
+            using (var bench = new Bench("A", "B"))
+            {
+                var hardware = bench.Hardware;
+                Func<int> scans = () => hardware.Scans;
+                hardware.Silent.Add("B");
+                bench.Start();
+                Thread.Sleep(1500);
+                int quiet = scans();
+                Thread.Sleep(300);
+                check("the other screen has used up its retries", scans() - quiet, 0);
+
+                hardware.Refusing.Add("A");
+                bench.Engine.Set("A", 30);
+                bench.Wait(() => bench.Value("A") == 70);
+                hardware.Silent.Add("A");
+                bench.Engine.Retries = new[] { 300, 300, 300 };
+                bench.Scan();
+                check("a dead screen keeps its slider while retries run", bench.Value("A"), 70);
+                check("a dead screen loses its slider after the retries", bench.Wait(() => bench.Value("A") == -1, 5000) ? 1 : 0, 1);
+                quiet = scans();
+                Thread.Sleep(700);
+                check("a dead screen is not searched for without end", scans() - quiet, 0);
+                check("a dead screen is still listed as not answering", bench.Engine.Snapshot().Count(d => d.Id == "A" && !d.Ok), 1);
+
+                bench.Engine.Search();
+                bench.Wait(() => scans() > quiet);
+                Thread.Sleep(400);
+                check("searching alone does not bring it back", bench.Value("A"), -1);
+                hardware.Silent.Remove("A");
+                check("a good read brings it back", bench.Wait(() => bench.Value("A") == 70) ? 70 : -1, 70);
+
+                hardware.Silent.Add("A");
+                bench.Scan();
+                check("a screen that came back gets all its retries again", bench.Value("A"), 70);
+                bench.Engine.Set("A", 30);
+                check("it can go away again", bench.Wait(() => bench.Value("A") == -1, 5000) ? 1 : 0, 1);
+                hardware.Refusing.Remove("A");
+                bench.Engine.Search();
+                check("a good write brings it back", bench.Wait(() => bench.Value("A") == 70) ? 70 : -1, 70);
+            }
+        }
+
+        static void KeepsWriteOnlyScreen(Action<string, double, double> check)
+        {
+            using (var bench = new Bench("A"))
+            {
+                var hardware = bench.Hardware;
+                bench.Start();
+                hardware.Silent.Add("A");
+                bench.Scan();
+                Thread.Sleep(1500);
+                bench.Scan();
+                check("failed reads alone never remove a slider", bench.Value("A"), 70);
+                bench.Engine.Set("A", 45);
+                bench.Wait(() => hardware.Level["A"] == 45);
+                bench.Scan();
+                check("a screen that only takes writes keeps its slider", bench.Value("A"), 45);
+
+                hardware.Refusing.Add("A");
+                bench.Engine.Retries = new[] { 800, 800, 800 };
+                bench.Engine.Search();
+                bench.Engine.Set("A", 90);
+                bench.Wait(() => hardware.Refused > 1);
+                Thread.Sleep(1000);
+                check("a refused level is not remembered", bench.Value("A"), 45);
             }
         }
 

@@ -54,11 +54,12 @@ namespace LetThereBeLight
         List<Display> displays = new List<Display>();
         readonly Dictionary<string, Display> known = new Dictionary<string, Display>();
         readonly Dictionary<string, int> refused = new Dictionary<string, int>();
+        readonly Dictionary<string, int> tries = new Dictionary<string, int>();
+        readonly HashSet<string> dead = new HashSet<string>();
         readonly Hardware hardware;
         internal int[] Retries = { 3000, 10000, 30000 };
         internal int Quiet = 5000;
         const int Enough = 3;
-        int failures;
         bool retrying;
         long quietUntil, planned;
         volatile bool stop;
@@ -136,28 +137,37 @@ namespace LetThereBeLight
             lock (gate)
             {
                 refused.Clear();
-                failures = 0;
+                tries.Clear();
                 retrying = false;
                 retry.Change(Timeout.Infinite, Timeout.Infinite);
             }
             Refresh(delayMs);
         }
 
-        void PlanRetry(bool complete)
+        int Tries(string id) => tries.TryGetValue(id, out int n) ? n : 0;
+
+        bool Spent(string id)
+        {
+            lock (gate) return !retrying && Tries(id) >= Retries.Length;
+        }
+
+        void PlanRetry(HashSet<string> missing)
         {
             lock (gate)
             {
-                if (complete)
+                if (missing == null) missing = new HashSet<string>(tries.Keys) { "" };
+                foreach (var id in tries.Keys.Except(missing).ToList()) tries.Remove(id);
+                if (missing.Count == 0)
                 {
-                    failures = 0;
                     retrying = false;
                     retry.Change(Timeout.Infinite, Timeout.Infinite);
+                    return;
                 }
-                else if (!retrying && failures < Retries.Length)
-                {
-                    retrying = true;
-                    retry.Change(Math.Max(Retries[failures++], quietUntil - clock.ElapsedMilliseconds), Timeout.Infinite);
-                }
+                int next = missing.Min(id => Tries(id));
+                if (retrying || next >= Retries.Length) return;
+                retrying = true;
+                foreach (var id in missing) tries[id] = Tries(id) + 1;
+                retry.Change(Math.Max(Retries[next], quietUntil - clock.ElapsedMilliseconds), Timeout.Infinite);
             }
         }
 
@@ -175,9 +185,9 @@ namespace LetThereBeLight
                 if (wantRefresh)
                 {
                     wantRefresh = false;
-                    bool complete = false;
-                    try { complete = Scan(); } catch (Exception e) { Debug.WriteLine(e); }
-                    PlanRetry(complete);
+                    HashSet<string> missing = null;
+                    try { missing = Scan(); } catch (Exception e) { Debug.WriteLine(e); }
+                    PlanRetry(missing);
                     Changed?.Invoke();
                 }
                 try { while (!stop && WriteNext()) { } }
@@ -203,11 +213,21 @@ namespace LetThereBeLight
                 Thread.Sleep(60);
                 sent = Write(d, value);
             }
+            bool back = false;
             lock (gate)
             {
                 refused.TryGetValue(id, out int times);
-                if (sent) refused.Remove(id); else refused[id] = times + 1;
+                if (sent)
+                {
+                    refused.Remove(id);
+                    dead.Remove(id);
+                    if (known.TryGetValue(id, out var last)) last.Value = value;
+                    back = !d.Ok;
+                    d.Ok = true;
+                }
+                else refused[id] = times + 1;
             }
+            if (back) Changed?.Invoke();
             if (!sent)
             {
                 WriteFailed?.Invoke(id);
@@ -220,23 +240,24 @@ namespace LetThereBeLight
             ? hardware.PutPanel(d.Id, value)
             : d.Max > 0 && d.Handle != Hardware.None && hardware.Put(d.Handle, (uint)Math.Round(value * d.Max / 100.0));
 
-        bool Scan()
+        HashSet<string> Scan()
         {
             var old = displays;
             var found = new List<Display>();
-            bool complete;
-            try { complete = Scan(found); } catch { Release(found); throw; }
+            HashSet<string> missing;
+            try { missing = Scan(found); } catch { Release(found); throw; }
             Release(old);
-            return complete;
+            return missing;
         }
 
-        bool Scan(List<Display> found)
+        HashSet<string> Scan(List<Display> found)
         {
             long started = clock.ElapsedMilliseconds;
             var names = hardware.Names();
             var levels = hardware.Panels();
             var monitors = hardware.Monitors();
-            bool complete = monitors.Count > 0;
+            var missing = new HashSet<string>();
+            if (monitors.Count == 0) missing.Add("");
 
             foreach (var h in monitors)
             {
@@ -244,7 +265,8 @@ namespace LetThereBeLight
                 var handles = hardware.Open(h);
                 if (handles == null)
                 {
-                    complete = false;
+                    if (keys.Count == 0) missing.Add("");
+                    missing.UnionWith(keys);
                     handles = keys.Select(k => Hardware.None).ToArray();
                 }
                 for (int i = 0; i < handles.Length; i++)
@@ -257,11 +279,23 @@ namespace LetThereBeLight
                     d.Internal = panel || last?.Internal == true;
                     d.Name = d.Internal ? "Laptop" : names.TryGetValue(key, out string n) ? n : "Monitor";
                     if (panel) { d.Value = level; d.Ok = true; }
-                    else if (d.Internal || !Read(d))
+                    if (panel || (!d.Internal && Read(d)))
                     {
-                        complete = false;
-                        if (last != null) { d.Max = last.Max; d.Value = last.Value; d.Ok = true; }
+                        dead.Remove(key);
+                        known[key] = new Display { Internal = d.Internal, Max = d.Max, Value = d.Value };
+                        continue;
                     }
+                    missing.Add(key);
+                    if (last == null) continue;
+                    d.Max = last.Max;
+                    d.Value = last.Value;
+                    bool spent = Spent(key), revived = !spent && dead.Contains(key) && Write(d, d.Value);
+                    lock (gate)
+                    {
+                        if (revived) { refused.Remove(key); dead.Remove(key); }
+                        else if (spent && refused.ContainsKey(key)) dead.Add(key);
+                    }
+                    d.Ok = !dead.Contains(key);
                 }
             }
 
@@ -281,10 +315,9 @@ namespace LetThereBeLight
                     if (before != null && (userMoved || pending.Holds(d.Id))) d.Value = before.Value;
                 }
                 displays = found;
-                foreach (var d in found.Where(d => d.Ok)) known[d.Id] = d;
             }
             Interlocked.Exchange(ref lastRefresh, clock.ElapsedMilliseconds);
-            return complete;
+            return missing;
         }
 
         bool Read(Display d)
