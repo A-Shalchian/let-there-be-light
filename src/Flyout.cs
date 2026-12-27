@@ -14,7 +14,8 @@ namespace LetThereBeLight
         readonly Auto auto;
         readonly Timer frames = new Timer { Interval = 15 };
         readonly List<Item> items = new List<Item>();
-        int design;
+        int design, wheel;
+        Rectangle bar;
         int hot = -1, active = -1, selected;
         float scale = 1, reveal;
         bool dragging, scanned;
@@ -95,6 +96,7 @@ namespace LetThereBeLight
         {
             var screen = Screen.FromRectangle(anchor);
             home = screen.WorkingArea;
+            bar = anchor;
             scale = ScaleOf(screen);
         }
 
@@ -116,7 +118,16 @@ namespace LetThereBeLight
         {
             var size = Painter.SizeOf(Designs.All[design], items.Count, scale);
             int inset = (int)(Painter.Margin * scale) - (int)(12 * scale);
-            Location = new Point(home.Right - size.Width + inset, home.Bottom - size.Height + inset);
+            var whole = Screen.FromRectangle(home).Bounds;
+            bool known = bar.Width < whole.Width / 2;
+            var c = known ? new Point(bar.X + bar.Width / 2, bar.Y + bar.Height / 2) : new Point(whole.Right, whole.Bottom);
+            int left = home.Left - inset, top = home.Top - inset, right = home.Right - size.Width + inset, bottom = home.Bottom - size.Height + inset;
+            int x = Math.Max(left, Math.Min(right, c.X - size.Width / 2)), y = Math.Max(top, Math.Min(bottom, c.Y - size.Height / 2));
+            if (home.Left > whole.Left) x = left;
+            else if (home.Right < whole.Right) x = right;
+            else if (home.Top > whole.Top) y = top;
+            else y = bottom - (home.Bottom == whole.Bottom && known ? (int)(48 * scale) : 0);
+            Location = new Point(x, y);
         }
 
         void Tick()
@@ -177,6 +188,20 @@ namespace LetThereBeLight
             if (Visible) frames.Start();
         }
 
+        public static int Notches(ref int total, int delta)
+        {
+            if (Math.Sign(total) != Math.Sign(delta)) total = 0;
+            total += delta;
+            int whole = total / 120;
+            total -= whole * 120;
+            return whole;
+        }
+
+        void Nudge(int by)
+        {
+            if (items[selected].Kind == Kind.All) NudgeAll(by); else Apply(selected, items[selected].Value + by);
+        }
+
         public void NudgeAll(int by)
         {
             foreach (var i in items.Where(i => i.Kind != Kind.All).ToList()) Apply(items.IndexOf(i), i.Value + by);
@@ -223,7 +248,8 @@ namespace LetThereBeLight
         {
             if (items.Count == 0) return;
             int hit = Hit(Local(e.Location));
-            int step = Math.Sign(e.Delta) * 5;
+            int step = Notches(ref wheel, e.Delta) * 5;
+            if (step == 0) return;
             if (hit >= 0 && hit < items.Count && items[hit].Kind != Kind.All) Apply(hit, items[hit].Value + step);
             else NudgeAll(step);
         }
@@ -233,8 +259,8 @@ namespace LetThereBeLight
             if (key == Keys.Escape) { Dismiss(); return true; }
             if (items.Count == 0) return base.ProcessCmdKey(ref msg, key);
             if (key == Keys.Tab) { selected = (selected + 1) % items.Count; return true; }
-            if (key == Keys.Right || key == Keys.Up) { Apply(selected, items[selected].Value + 5); return true; }
-            if (key == Keys.Left || key == Keys.Down) { Apply(selected, items[selected].Value - 5); return true; }
+            if (key == Keys.Right || key == Keys.Up) { Nudge(5); return true; }
+            if (key == Keys.Left || key == Keys.Down) { Nudge(-5); return true; }
             return base.ProcessCmdKey(ref msg, key);
         }
 
