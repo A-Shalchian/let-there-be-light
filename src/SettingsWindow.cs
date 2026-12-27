@@ -153,6 +153,7 @@ namespace LetThereBeLight
             Row("Your screens", "Type a new name, or clear it to get the old name back. A hidden screen is left alone by this app.", 8);
             into.Controls.Add(new Words { Text = "Show", Px = P(12), Bounds = R(694, 36, 40, 18) });
             list = Group(Left0, 58, 720, 176);
+            list.Width = P(706) + SystemInformation.VerticalScrollBarWidth;
             list.AutoScroll = true;
             none = new Words { Text = "No screens found yet", Px = P(13), Bounds = R(0, 8, 400, 20) };
             list.Controls.Add(none);
