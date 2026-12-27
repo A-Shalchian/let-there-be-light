@@ -148,7 +148,7 @@ namespace LetThereBeLight
 
         void BuildScreens()
         {
-            Row("Your screens", "Screens that Windows has found.", 8);
+            Row("Your screens", "Type a new name for a screen, or clear it to get the old name back.", 8);
             list = Group(Left0, 58, 720, 176);
             list.AutoScroll = true;
             none = new Words { Text = "No screens found yet", Px = P(13), Bounds = R(0, 8, 400, 20) };
@@ -248,6 +248,7 @@ namespace LetThereBeLight
             BackColor = Skin.Back;
             int dark = Skin.Light ? 0 : 1;
             DwmSetWindowAttribute(Handle, 20, ref dark, 4);
+            ShowScreens();
             Repaint(this);
         }
 
@@ -259,8 +260,14 @@ namespace LetThereBeLight
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Escape) Close();
+            if (e.KeyCode == Keys.Escape && !rows.Any(r => r.Undo())) Close();
             base.OnKeyDown(e);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            foreach (var r in rows) r.Save();
+            base.OnFormClosing(e);
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -277,12 +284,12 @@ namespace LetThereBeLight
     sealed class Words : Label
     {
         public int Px;
-        public bool Strong, Bright, Alert;
+        public bool Strong, Alert;
 
         protected override void OnPaint(PaintEventArgs e)
         {
             D.Quality(e.Graphics);
-            D.T(e.Graphics, Text, D.F(Strong ? "Segoe UI Semibold" : "Segoe UI", Px), Alert ? Skin.Accent : Strong || Bright ? Skin.Text : Skin.Dim, ClientRectangle);
+            D.T(e.Graphics, Text, D.F(Strong ? "Segoe UI Semibold" : "Segoe UI", Px), Alert ? Skin.Accent : Strong ? Skin.Text : Skin.Dim, ClientRectangle);
         }
     }
 
@@ -290,15 +297,18 @@ namespace LetThereBeLight
     {
         public readonly string Id;
         readonly float s;
-        readonly Words name, status;
+        readonly NameBox name;
+        readonly Words status;
         Kind kind;
+        string own;
 
         public ScreenRow(string id, float s)
         {
             Id = id;
             this.s = s;
             DoubleBuffered = true;
-            name = new Words { Px = P(14), Bright = true, Bounds = new Rectangle(P(34), P(8), P(230), P(24)) };
+            name = new NameBox(P(14)) { Bounds = new Rectangle(P(34), P(4), P(230), P(32)) };
+            name.Renamed += text => Settings.Rename(Id, text == own ? "" : text);
             status = new Words { Px = P(13), Bounds = new Rectangle(P(284), P(8), P(200), P(24)) };
             Controls.Add(name);
             Controls.Add(status);
@@ -309,16 +319,83 @@ namespace LetThereBeLight
         public void Fill(Display d)
         {
             kind = d.Internal ? Kind.Laptop : Kind.Monitor;
-            name.Text = d.Name;
+            own = d.Name;
+            name.Fill(Screens.NameOf(d), "Name of " + own);
             status.Alert = !d.Ok;
             status.Text = d.Ok ? d.Value + "%" : "Does not answer";
             Invalidate(true);
         }
 
+        public bool Undo() => name.Undo();
+        public void Save() => name.Save();
+
         protected override void OnPaint(PaintEventArgs e)
         {
             D.Quality(e.Graphics);
             D.Glyph(e.Graphics, kind, 12 * s, 20 * s, 20 * s, Skin.Text);
+        }
+    }
+
+    sealed class NameBox : Control
+    {
+        readonly TextBox box;
+        string shown = "";
+        public event Action<string> Renamed;
+
+        public NameBox(int px)
+        {
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+            TabStop = false;
+            box = new TextBox { BorderStyle = BorderStyle.None, MaxLength = Screens.LongestName, Font = D.F("Segoe UI", px) };
+            box.GotFocus += (s, e) => Invalidate();
+            box.LostFocus += (s, e) => { Save(); Invalidate(); };
+            box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Save(); box.SelectAll(); } };
+            Controls.Add(box);
+        }
+
+        public void Fill(string name, string label)
+        {
+            bool typing = box.Text != shown;
+            shown = name;
+            if (!typing) box.Text = name;
+            box.AccessibleName = label;
+            box.BackColor = Skin.Field;
+            box.ForeColor = Skin.Text;
+        }
+
+        public void Save()
+        {
+            string typed = box.Text;
+            if (typed == shown) return;
+            box.Text = shown;
+            Renamed?.Invoke(typed);
+        }
+
+        public bool Undo()
+        {
+            if (box.Text == shown) return false;
+            box.Text = shown;
+            box.SelectAll();
+            return true;
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e) => box.Focus();
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            int inset = Height / 3;
+            box.SetBounds(inset, (Height - box.Height) / 2, Width - inset * 2, box.Height);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Skin.Back);
+            D.Quality(e.Graphics);
+            var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
+            D.Fill(e.Graphics, r, 7, Skin.Field);
+            D.Stroke(e.Graphics, r, 7, box.Focused ? Skin.Accent : Skin.Line, box.Focused ? 2 : 1.2f);
         }
     }
 

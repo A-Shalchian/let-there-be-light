@@ -2,11 +2,25 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace LetThereBeLight
 {
     static class Screens
     {
+        public const int LongestName = 40;
+
+        public static string NameOf(Display d) => Settings.ScreenName(d.Id) ?? d.Name;
+
+        public static string Clean(string name)
+        {
+            var text = new StringBuilder();
+            foreach (char c in name) text.Append(char.IsControl(c) || char.IsSeparator(c) ? ' ' : c);
+            string line = string.Join(" ", text.ToString().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            if (line.Length <= LongestName) return line;
+            return line.Substring(0, char.IsHighSurrogate(line[LongestName - 1]) ? LongestName - 1 : LongestName).TrimEnd();
+        }
+
         public static List<Display> List(Engine engine) => Mark(engine.Snapshot(), BuiltIn);
 
         // Windows only says a screen is built in through WMI, which is the part that failed when a laptop screen is missing.
@@ -26,7 +40,7 @@ namespace LetThereBeLight
         {
             if (missing.Count == 0) return null;
             string why = missing.All(d => d.Internal) ? "Cannot be changed" : missing.Count == 1 ? "Does not answer" : "Do not answer";
-            return new Notice { Title = string.Join(", ", missing.Select(d => d.Name)), Text = looking ? "Looking again" : why + ". See why", Busy = looking };
+            return new Notice { Title = string.Join(", ", missing.Select(NameOf)), Text = looking ? "Looking again" : why + ". See why", Busy = looking };
         }
 
         public static string Empty(bool scanned, List<Display> missing) =>

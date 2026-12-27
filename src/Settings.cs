@@ -35,13 +35,17 @@ namespace LetThereBeLight
                 foreach (var line in File.ReadAllLines(FilePath))
                 {
                     int cut = line.IndexOf('=');
-                    if (cut > 0) map[line.Substring(0, cut)] = line.Substring(cut + 1);
+                    if (cut > 0) map[Unescape(line.Substring(0, cut))] = line.Substring(cut + 1);
                 }
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             return map;
         }
+
+        // Keys hold screen ids. A line break or an equals sign in one would break the file.
+        static string Escape(string key) => key.Replace("%", "%25").Replace("=", "%3D").Replace("\r", "%0D").Replace("\n", "%0A");
+        static string Unescape(string key) => key.Replace("%0A", "\n").Replace("%0D", "\r").Replace("%3D", "=").Replace("%25", "%");
 
         public static void Announce() => Changed?.Invoke();
 
@@ -50,7 +54,7 @@ namespace LetThereBeLight
         static void Put(string key, string value)
         {
             if (Get(key, null) == value) return;
-            values[key] = value;
+            if (value == null) values.Remove(key); else values[key] = value;
             dirty = true;
         }
 
@@ -68,7 +72,7 @@ namespace LetThereBeLight
             {
                 Directory.CreateDirectory(Folder);
                 string file = FilePath, fresh = file + ".new";
-                File.WriteAllLines(fresh, values.Select(v => v.Key + "=" + v.Value));
+                File.WriteAllLines(fresh, values.Select(v => Escape(v.Key) + "=" + v.Value));
                 if (File.Exists(file)) File.Replace(fresh, file, null); else File.Move(fresh, file);
                 dirty = false;
             }
@@ -97,6 +101,18 @@ namespace LetThereBeLight
         }
 
         public static void SetLevels(string id, int day, int night) => Put("level " + id, day + "," + night);
+
+        public static string ScreenName(string id)
+        {
+            string name = Screens.Clean(Get("name " + id, ""));
+            return name.Length == 0 ? null : name;
+        }
+
+        public static void Rename(string id, string name)
+        {
+            name = Screens.Clean(name);
+            Choose("name " + id, name.Length == 0 ? null : name);
+        }
 
         public static bool Light => Look == "light" || (Look != "dark" && Windows("AppsUseLightTheme"));
         public static bool TaskbarLight => Windows("SystemUsesLightTheme");

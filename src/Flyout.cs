@@ -75,7 +75,7 @@ namespace LetThereBeLight
             Notice = Screens.Missing(missing, looking);
             items.Clear();
             if (displays.Count > 1) items.Add(new Item { Id = "*", Name = "All", Kind = Kind.All, Value = (int)Math.Round(displays.Average(d => d.Value)) });
-            foreach (var d in displays) items.Add(new Item { Id = d.Id, Name = d.Name, Kind = d.Internal ? Kind.Laptop : Kind.Monitor, Value = d.Value });
+            foreach (var d in displays) items.Add(new Item { Id = d.Id, Name = Screens.NameOf(d), Kind = d.Internal ? Kind.Laptop : Kind.Monitor, Value = d.Value });
             foreach (var i in items) i.Shown = shown.TryGetValue(i.Id, out float was) ? was : i.Value;
             selected = Math.Max(0, Math.Min(selected, items.Count - 1));
             if (!Visible) return;

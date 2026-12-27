@@ -115,6 +115,7 @@ namespace LetThereBeLight
 
         static void MissingSheet(string folder)
         {
+            Hide();
             Directory.CreateDirectory(folder);
             var dell = Screen("a", "DELL U2720Q", false);
             var laptop = Screen("b", "Laptop", false, 0, true);
@@ -387,6 +388,7 @@ namespace LetThereBeLight
             TestShortcuts(yes);
             TestLevelBar(yes);
             TestMissing(yes);
+            TestNames(yes);
             Directory.Delete(Settings.Folder, true);
             const int day = 420, night = 1140;
             check("noon", Auto.Daylight(720, day, night), 1);
@@ -1029,6 +1031,54 @@ namespace LetThereBeLight
                 yes("the notice goes when the screen answers", flyout.Notice == null && flyout.Level == 50);
             }
         }
+
+        static void TestNames(Action<string, bool> yes)
+        {
+            yes("line breaks and tabs leave a name", Screens.Clean("  Left\r\nscreen\t \u2028 2 ") == "Left screen 2");
+            yes("a long name is cut", Screens.Clean(new string('x', 5000)).Length == Screens.LongestName);
+            string smile = "\U0001F600", cut = Screens.Clean(new string('x', Screens.LongestName - 1) + smile);
+            yes("a cut never splits a symbol", cut == new string('x', Screens.LongestName - 1));
+
+            const string id = "DISPLAY\\GSM5B09\\5&2F1A&0&UID43", strange = "A=B%3D\r\nlook=light\n%0A=";
+            Settings.Rename(id, "Left = main \u00e9 " + smile);
+            Settings.Rename(strange, "odd\r\ntheme=Hearts");
+            Settings.SetLevels(id, 70, 30);
+            Settings.Flush();
+            string theme = Settings.Theme;
+            Settings.Use(Settings.Folder);
+            yes("a name with = and symbols survives saving", Settings.ScreenName(id) == "Left = main \u00e9 " + smile);
+            yes("a strange id survives saving", Settings.ScreenName(strange) == "odd theme=Hearts");
+            yes("a name cannot change other settings", Settings.Theme == theme && Settings.Look != "light");
+            yes("levels are saved as before", File.ReadAllLines(Path.Combine(Settings.Folder, "settings.ini")).Contains("level " + id + "=70,30"));
+            File.AppendAllText(Path.Combine(Settings.Folder, "settings.ini"), "name long=" + new string('y', 9000) + "\n");
+            Settings.Use(Settings.Folder);
+            yes("a long name in the file is cut", Settings.ScreenName("long").Length == Screens.LongestName);
+
+            using (var engine = Fake(Screen(id, "LG", true, 40), Screen("b", "DELL", false)))
+            using (var auto = new Auto(engine))
+            using (var hotkeys = new Hotkeys())
+            using (var flyout = new Flyout(engine, auto))
+            using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 4000, 4000), 1))
+            {
+                window.Show();
+                window.Open(SettingsWindow.ScreensPage);
+                Application.DoEvents();
+                var boxes = All(window).OfType<TextBox>().ToList();
+                yes("each screen has a name box a screen reader can name", boxes.Count == 2 && boxes[0].AccessibleName == "Name of LG" && boxes[0].Text == Settings.ScreenName(id));
+                boxes[1].Text = "Right";
+                boxes[1].Focus();
+                boxes[0].Focus();
+                flyout.Sync(true);
+                yes("a typed name is saved on leaving the box", Settings.ScreenName("b") == "Right" && flyout.Notice.Title == "Right");
+                boxes[1].Text = "DELL";
+                window.Close();
+                yes("the old name typed back is not stored", Settings.ScreenName("b") == null);
+            }
+            Settings.Rename(id, "");
+            yes("a cleared name is gone", Settings.ScreenName(id) == null);
+        }
+
+        static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));
 
         static void TestLevelBar(Action<string, bool> yes)
         {
