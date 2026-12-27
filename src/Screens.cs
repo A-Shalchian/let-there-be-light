@@ -23,7 +23,12 @@ namespace LetThereBeLight
             return line.Substring(0, char.IsHighSurrogate(line[LongestName - 1]) ? LongestName - 1 : LongestName).TrimEnd();
         }
 
-        public static List<Display> List(Engine engine) => Mark(engine.Snapshot(), BuiltIn);
+        internal static Func<HashSet<string>> AskWindows = BuiltIn;
+        static HashSet<string> inside;
+
+        public static List<Display> List(Engine engine) => Mark(engine.Snapshot(), () => inside ?? (inside = AskWindows()));
+
+        public static void Searched() => inside = null;
 
         // Windows only says a screen is built in through WMI, which is the part that failed when a laptop screen is missing.
         public static List<Display> Mark(List<Display> all, Func<HashSet<string>> builtIn)

@@ -79,7 +79,7 @@ namespace LetThereBeLight
             flyout.SettingsWanted += () => OpenSettings();
             flyout.HelpWanted += () => OpenSettings(SettingsWindow.ScreensPage);
             Settings.Changed += Restyle;
-            engine.Changed += () => Ui(() => { auto.Tick(); flyout.Sync(true); window?.ShowScreens(); Tip(); });
+            engine.Changed += () => Ui(() => { Screens.Searched(); auto.Tick(); flyout.Sync(true); window?.ShowScreens(); Tip(); });
             SystemEvents.DisplaySettingsChanged += OnDisplays;
             SystemEvents.PowerModeChanged += OnPower;
             SystemEvents.UserPreferenceChanged += OnPreference;

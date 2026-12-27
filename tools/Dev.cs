@@ -1037,6 +1037,19 @@ namespace LetThereBeLight
                     yes(d.Name + " with " + n + " screens has no retry when all answer", Painter.Button(d, n, Painter.Retry).IsEmpty && Painter.SizeOf(d, n, 1).Height == Painter.SizeOf(d, n, 1, true).Height - Design.Note);
                 }
 
+            using (var engine = Fake(bad, Screen("q", "BOE", false)))
+            {
+                int asked = 0;
+                Screens.AskWindows = () => { asked++; return new HashSet<string> { "q" }; };
+                Screens.Searched();
+                for (int i = 0; i < 20; i++) Screens.InUse(engine);
+                yes("Windows is asked for the built-in screen once per search", asked == 1 && Screens.List(engine).Last().Internal);
+                Screens.Searched();
+                Screens.List(engine);
+                yes("a new search asks again", asked == 2);
+                Screens.AskWindows = Screens.BuiltIn;
+                Screens.Searched();
+            }
             using (var engine = Fake())
             using (var auto = new Auto(engine))
             using (var flyout = new Flyout(engine, auto))
