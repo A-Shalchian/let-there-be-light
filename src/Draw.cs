@@ -21,12 +21,13 @@ namespace LetThereBeLight
         public string Number => ((int)Math.Round(Shown)).ToString();
     }
 
-    enum Axis { Across, Up, Dial }
+    enum Axis { Across, Up }
 
     abstract class Design
     {
         public const float Pad = 16, Foot = 42;
         public string Name;
+        public bool Light;
         public Color Ink = Color.White;
         public Color Dim = Color.FromArgb(150, 255, 255, 255);
         public Color Edge = Color.FromArgb(40, 255, 255, 255);
@@ -59,18 +60,11 @@ namespace LetThereBeLight
         public int ValueAt(RectangleF cell, PointF p)
         {
             var t = Track(cell);
-            float v;
-            if (Axis == Axis.Across) v = (p.X - t.X) / t.Width;
-            else if (Axis == Axis.Up) v = 1 - (p.Y - t.Y) / t.Height;
-            else
-            {
-                double a = Math.Atan2(p.Y - (t.Y + t.Height / 2), p.X - (t.X + t.Width / 2)) * 180 / Math.PI;
-                double turned = (a - 135 + 720) % 360;
-                v = turned > 315 ? 0 : (float)Math.Min(1, turned / 270);
-            }
+            float v = Axis == Axis.Across ? (p.X - t.X) / t.Width : 1 - (p.Y - t.Y) / t.Height;
             return (int)Math.Round(Math.Max(0, Math.Min(1, v)) * 100);
         }
 
+        public abstract void Dress(bool light);
         public abstract void Back(Graphics g, RectangleF r);
         public abstract void Paint(Graphics g, RectangleF c, Item it);
     }
@@ -270,7 +264,7 @@ namespace LetThereBeLight
     static class Painter
     {
         public const float Margin = 26;
-        public const int Prev = 100, Next = 101, Menu = 102;
+        public const int AutoSwitch = 100, Menu = 101;
         static Bitmap shadow;
         static string shadowKey;
 
@@ -278,8 +272,7 @@ namespace LetThereBeLight
         {
             var s = d.Measure(n);
             float y = s.Height - Design.Foot + 6;
-            if (which == Prev) return new RectangleF(Design.Pad - 6, y, 28, 28);
-            if (which == Next) return new RectangleF(Design.Pad + 22, y, 28, 28);
+            if (which == AutoSwitch) return new RectangleF(Design.Pad - 8, y, 82, 28);
             return new RectangleF(s.Width - Design.Pad - 22, y, 28, 28);
         }
 
@@ -290,15 +283,15 @@ namespace LetThereBeLight
             return new Size((int)Math.Ceiling(size.Width * scale) + m, (int)Math.Ceiling(size.Height * scale) + m);
         }
 
-        public static Bitmap Render(Design d, IList<Item> items, float scale, int hot, int index, string empty)
+        public static Bitmap Render(Design d, IList<Item> items, float scale, int hot, bool auto, string empty)
         {
             var size = SizeOf(d, items.Count, scale);
             var result = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
-            Render(result, d, items, scale, hot, index, empty);
+            Render(result, d, items, scale, hot, auto, empty);
             return result;
         }
 
-        public static void Render(Bitmap result, Design d, IList<Item> items, float scale, int hot, int index, string empty)
+        public static void Render(Bitmap result, Design d, IList<Item> items, float scale, int hot, bool auto, string empty)
         {
             int n = Math.Max(1, items.Count);
             var size = d.Measure(n);
@@ -312,7 +305,7 @@ namespace LetThereBeLight
                     d.Back(g, new RectangleF(0, 0, size.Width + 1, size.Height + 1));
                     if (items.Count == 0) D.T(g, empty, D.F(d.Face, 13), d.Dim, new RectangleF(Design.Pad, Design.Pad, size.Width - Design.Pad * 2, size.Height - Design.Foot - Design.Pad), 0);
                     for (int i = 0; i < items.Count; i++) d.Paint(g, d.Cell(i, n), items[i]);
-                    Footer(g, d, n, size, hot, index);
+                    Footer(g, d, n, hot, auto);
                 }
                 using (var g = Graphics.FromImage(result))
                 {
@@ -335,25 +328,19 @@ namespace LetThereBeLight
             }
         }
 
-        static void Footer(Graphics g, Design d, int n, SizeF size, int hot, int index)
+        static void Footer(Graphics g, Design d, int n, int hot, bool auto)
         {
-            for (int b = Prev; b <= Menu; b++)
-            {
-                var r = Button(d, n, b);
-                if (hot == b) D.Fill(g, r, Math.Min(6, d.Radius), D.A(d.Ink, 0.13f));
-                float x = r.X + r.Width / 2, y = r.Y + r.Height / 2;
-                var c = hot == b ? d.Ink : d.Dim;
-                if (b == Menu)
-                {
-                    for (int i = -1; i <= 1; i++) D.Disc(g, x + i * 5, y, 1.5f, c);
-                    continue;
-                }
-                float dir = b == Prev ? -1 : 1;
-                D.Line(g, c, 1.6f, x - dir * 2, y - 4.5f, x + dir * 2.5f, y, true);
-                D.Line(g, c, 1.6f, x + dir * 2.5f, y, x - dir * 2, y + 4.5f, true);
-            }
-            var label = new RectangleF(Design.Pad + 58, size.Height - Design.Foot + 6, size.Width - Design.Pad * 2 - 90, 28);
-            D.T(g, (index + 1).ToString("00") + "  " + d.Name, D.F(d.Face, 12), d.Dim, label);
+            for (int b = AutoSwitch; b <= Menu; b++)
+                if (hot == b) D.Fill(g, Button(d, n, b), Math.Min(6, d.Radius), D.A(d.Ink, 0.13f));
+            var m = Button(d, n, Menu);
+            for (int i = -1; i <= 1; i++) D.Disc(g, m.X + 14 + i * 5, m.Y + 14, 1.5f, hot == Menu ? d.Ink : d.Dim);
+            var r = Button(d, n, AutoSwitch);
+            var pill = new RectangleF(r.X + 8, r.Y + 7, 26, 14);
+            var c = auto || hot == AutoSwitch ? d.Ink : d.Dim;
+            if (auto) D.Fill(g, pill, 7, D.A(d.Ink, 0.3f));
+            D.Stroke(g, pill, 7, c, 1.3f);
+            D.Disc(g, auto ? pill.Right - 7 : pill.X + 7, pill.Y + 7, 3.6f, c);
+            D.T(g, "Auto", D.F(d.Face, 12), c, new RectangleF(pill.Right + 7, r.Y, 40, 28));
         }
 
         static Bitmap Shadow(int w, int h, int m, float radius)
