@@ -9,14 +9,16 @@ A brightness slider for every screen on Windows, behind one sun icon next to the
 ## What it does
 
 - Sets the brightness of laptop screens and external monitors. External monitors need DDC/CI, which is usually on in the monitor's own menu.
-- Rename or hide a screen in settings.
+- Rename or hide a screen in settings, or give it a lowest and highest level.
 - Shows screens that do not answer, with a Retry button and the usual causes. A report you can copy helps when you ask for help. It leaves out your user name, the computer name, file paths, serial numbers, and the names you gave your screens.
 - Click the sun to open the sliders, or scroll over it to change every screen.
 - Turn on keyboard shortcuts in settings to change every screen from any app.
+- The brightness keys on a laptop move your monitors too.
+- Puts a monitor back to its level when it forgets it after sleep.
 - Auto brightness fades between a day level and a night level at times you set. It goes by the clock, not by the light in the room.
 - Six themes, each dark or light, and 16 tray icons.
 
-The installer is about 195 KB. It is not code signed, so Windows may show a warning.
+The installer is about 240 KB. It is not code signed, so Windows may show a warning.
 
 ## Build it
 
