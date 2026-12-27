@@ -29,11 +29,13 @@ namespace LetThereBeLight
 
             using (var mutex = new Mutex(true, @"Local\LetThereBeLight", out bool first))
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\LetThereBeLight.Show"))
+            using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, Running.QuitEvent))
             {
                 if (!first) { AllowSetForegroundWindow(-1); show.Set(); return 0; }
                 using (var tray = new Tray(!args.Contains("--tray")))
                 {
                     ThreadPool.RegisterWaitForSingleObject(show, (s, t) => tray.Open(), null, -1, false);
+                    ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => tray.Quit(), null, -1, true);
                     Application.Run();
                 }
                 GC.KeepAlive(mutex);
@@ -54,6 +56,8 @@ namespace LetThereBeLight
         SettingsWindow window;
         readonly MouseProc hookProc;
         IntPtr hook;
+        int wheel;
+        bool light, barLight;
         Rectangle iconRect;
 
         public Tray(bool open)
@@ -76,6 +80,8 @@ namespace LetThereBeLight
             SystemEvents.DisplaySettingsChanged += OnDisplays;
             SystemEvents.PowerModeChanged += OnPower;
             SystemEvents.UserPreferenceChanged += OnPreference;
+            engine.WriteFailed += id => Ui(() => auto.Missed(id));
+            engine.Start();
             if (open) Ui(Toggle);
         }
 
@@ -84,11 +90,12 @@ namespace LetThereBeLight
             try { flyout.BeginInvoke(a); } catch (InvalidOperationException) { }
         }
 
+        public void Quit() => Ui(Application.Exit);
         public void Open() => Ui(() => { if (!flyout.Visible) flyout.Popup(Anchor()); });
 
         void OnDisplays(object s, EventArgs e) => engine.Refresh(1500);
-        void OnPower(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Ui(() => { auto.Forget(); engine.Refresh(4000); }); }
-        void OnPreference(object s, UserPreferenceChangedEventArgs e) => Ui(Restyle);
+        void OnPower(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Ui(() => { auto.Forget(); engine.Woke(); }); }
+        void OnPreference(object s, UserPreferenceChangedEventArgs e) => Ui(() => { if (light != Settings.Light || barLight != Settings.TaskbarLight) Settings.Announce(); });
 
         void Toggle()
         {
@@ -113,7 +120,7 @@ namespace LetThereBeLight
         {
             menu.Items.Clear();
             menu.Items.Add("Settings", null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(); });
-            menu.Items.Add("Find screens again", null, (s, e) => engine.Refresh());
+            menu.Items.Add("Find screens again", null, (s, e) => engine.Search());
             foreach (var d in engine.Snapshot().Where(d => !d.Ok))
                 menu.Items.Add(new ToolStripMenuItem(d.Name + " ignores brightness commands. Turn on DDC/CI in its own menu.") { Enabled = false });
             menu.Items.Add(new ToolStripSeparator());
@@ -143,6 +150,8 @@ namespace LetThereBeLight
 
         void PaintIcon()
         {
+            light = Settings.Light;
+            barLight = Settings.TaskbarLight;
             var logo = Logos.All[Logos.Find(Settings.Icon)];
             int size = SystemInformation.SmallIconSize.Width;
             using (var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb))
@@ -174,6 +183,8 @@ namespace LetThereBeLight
         void Listen()
         {
             if (hook != IntPtr.Zero) return;
+            engine.RefreshIfStale();
+            wheel = 0;
             iconRect = IconRect();
             if (iconRect.IsEmpty) return;
             hook = SetWindowsHookEx(14, hookProc, GetModuleHandle(null), 0);
@@ -191,8 +202,8 @@ namespace LetThereBeLight
                 }
                 else if ((int)message == 0x20A)
                 {
-                    int by = Math.Sign((short)(data.Data >> 16)) * 2;
-                    Ui(() => { flyout.NudgeAll(by); Tip(); });
+                    int by = Flyout.Notches(ref wheel, (short)(data.Data >> 16)) * 2;
+                    if (by != 0) Ui(() => { flyout.NudgeAll(by); Tip(); });
                     return new IntPtr(1);
                 }
             }
@@ -235,8 +246,7 @@ namespace LetThereBeLight
         {
             if (!silent && MessageBox.Show("Remove Let There Be Light from this computer?", "Let There Be Light", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
             string exe = Application.ExecutablePath, folder = Path.GetDirectoryName(exe);
-            foreach (var p in Process.GetProcessesByName("LetThereBeLight"))
-                if (p.Id != Process.GetCurrentProcess().Id) { p.Kill(); p.WaitForExit(3000); }
+            Running.Stop();
             Settings.AtLogin = false;
             Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LetThereBeLight", false);
             File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Let There Be Light.lnk"));

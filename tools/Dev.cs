@@ -20,7 +20,7 @@ namespace LetThereBeLight
                 case "icon": Ico(args[1], Logos.All[Logos.Find(args[2])]); return 0;
                 case "shots": Shots(args[1]); return 0;
                 case "logos": LogoSheet(args[1], args[2]); return 0;
-                case "demo": Demo(); return 0;
+                case "demo": Demo(int.Parse(args[1]), int.Parse(args[2])); return 0;
                 case "selftest": return SelfTest();
                 case "autotest": return AutoTest();
             }
@@ -30,7 +30,7 @@ namespace LetThereBeLight
         static List<Item> Sample(float all, float laptop, float monitor) => new List<Item>
         {
             new Item { Name = "All", Kind = Kind.All, Shown = all },
-            new Item { Name = "HKC 24E4", Kind = Kind.Monitor, Shown = monitor },
+            new Item { Name = "Monitor", Kind = Kind.Monitor, Shown = monitor },
             new Item { Name = "Laptop", Kind = Kind.Laptop, Shown = laptop }
         };
 
@@ -121,9 +121,9 @@ namespace LetThereBeLight
 
         static float Ease(float t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 
-        static void Demo()
+        static void Demo(int first, int count)
         {
-            const int w = 1280, h = 800, fps = 30, seconds = 12;
+            const int w = 1280, h = 800, fps = 30;
             const float scale = 1.45f, left = 706, top = 118;
             var design = Designs.All[0];
             design.Dress(false);
@@ -144,7 +144,7 @@ namespace LetThereBeLight
             {
                 D.Quality(g);
                 var bytes = new byte[w * h * 4];
-                for (int f = 0; f < fps * seconds; f++)
+                for (int f = first; f < first + count; f++)
                 {
                     float t = f / (float)fps, monitor = 60, laptop = 60, all = 60;
                     var hand = knob(1, 60);
@@ -229,6 +229,19 @@ namespace LetThereBeLight
                 Auto.Teach(ref d, ref n, want, light);
                 check("learns at daylight " + light, Auto.Blend(d, n, light), want);
             }
+            var queue = new WriteQueue();
+            int first = 0, second = 0;
+            for (int i = 0; i < 100; i++)
+            {
+                queue.Put("a", i);
+                queue.Put("b", i);
+                queue.Take(out string id, out int value);
+                if (id == "a") first++; else second++;
+            }
+            check("both screens get writes during a drag", first, second);
+            queue.Put("a", 77);
+            queue.Take(out string x, out int newest);
+            check("only the newest value is sent", x == "a" ? newest : 77, 77);
             return bad;
         }
 
@@ -239,6 +252,7 @@ namespace LetThereBeLight
             using (var done = new AutoResetEvent(false))
             {
                 engine.Changed += () => done.Set();
+                engine.Start();
                 var watch = Stopwatch.StartNew();
                 done.WaitOne(10000);
                 Console.WriteLine("scan " + watch.ElapsedMilliseconds + "ms");

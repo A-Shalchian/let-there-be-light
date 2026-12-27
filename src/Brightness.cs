@@ -19,25 +19,57 @@ namespace LetThereBeLight
         internal uint Max;
     }
 
+    sealed class WriteQueue
+    {
+        readonly Dictionary<string, int> values = new Dictionary<string, int>();
+        readonly Queue<string> order = new Queue<string>();
+
+        public void Put(string id, int value)
+        {
+            if (!values.ContainsKey(id)) order.Enqueue(id);
+            values[id] = value;
+        }
+
+        public bool Take(out string id, out int value)
+        {
+            id = order.Count > 0 ? order.Dequeue() : null;
+            value = 0;
+            if (id == null) return false;
+            value = values[id];
+            values.Remove(id);
+            return true;
+        }
+
+        public bool Holds(string id) => values.ContainsKey(id);
+    }
+
     sealed class Engine : IDisposable
     {
         readonly object gate = new object();
         readonly AutoResetEvent signal = new AutoResetEvent(false);
-        readonly Dictionary<string, int> pending = new Dictionary<string, int>();
+        readonly WriteQueue pending = new WriteQueue();
         readonly Dictionary<string, long> touched = new Dictionary<string, long>();
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly Timer delayed;
         List<Display> displays = new List<Display>();
-        ManagementObject panel;
+        readonly Dictionary<string, ManagementObject> panels = new Dictionary<string, ManagementObject>();
+        static readonly int[] retries = { 3000, 10000, 30000 };
+        int failures;
+        long quietUntil;
         volatile bool stop;
         volatile bool wantRefresh = true;
         long lastRefresh = -100000;
 
         public event Action Changed;
+        public event Action<string> WriteFailed;
 
         public Engine()
         {
             delayed = new Timer(_ => { wantRefresh = true; signal.Set(); }, null, Timeout.Infinite, Timeout.Infinite);
+        }
+
+        public void Start()
+        {
             var worker = new Thread(Work) { IsBackground = true, Name = "brightness" };
             worker.Start();
             signal.Set();
@@ -57,13 +89,30 @@ namespace LetThereBeLight
                 var d = displays.Find(x => x.Id == id);
                 if (d == null || !d.Ok || d.Value == value) return;
                 d.Value = value;
-                pending[id] = value;
+                pending.Put(id, value);
                 touched[id] = clock.ElapsedMilliseconds;
             }
             signal.Set();
         }
 
-        public void Refresh(int delayMs = 0) => delayed.Change(delayMs, Timeout.Infinite);
+        public void Refresh(int delayMs = 0)
+        {
+            long quiet = Interlocked.Read(ref quietUntil) - clock.ElapsedMilliseconds;
+            delayed.Change(Math.Max(delayMs, quiet), Timeout.Infinite);
+        }
+
+        public void Woke()
+        {
+            Interlocked.Exchange(ref quietUntil, clock.ElapsedMilliseconds + 5000);
+            failures = 0;
+            Refresh();
+        }
+
+        public void Search()
+        {
+            failures = 0;
+            Refresh();
+        }
 
         public void RefreshIfStale()
         {
@@ -79,10 +128,14 @@ namespace LetThereBeLight
                 if (wantRefresh)
                 {
                     wantRefresh = false;
-                    try { Scan(); } catch (Exception e) { Trace.WriteLine(e); }
+                    bool complete = false;
+                    try { complete = Scan(); } catch (Exception e) { Debug.WriteLine(e); }
+                    if (complete) failures = 0;
+                    else if (failures < retries.Length) Refresh(retries[failures++]);
                     Changed?.Invoke();
                 }
-                while (!stop && WriteNext()) { }
+                try { while (!stop && WriteNext()) { } }
+                catch (Exception e) { Debug.WriteLine(e); Refresh(1000); }
             }
             Release(displays);
         }
@@ -90,45 +143,49 @@ namespace LetThereBeLight
         bool WriteNext()
         {
             Display d;
+            string id;
             int value;
             lock (gate)
             {
-                if (pending.Count == 0) return false;
-                var next = pending.First();
-                pending.Remove(next.Key);
-                d = displays.Find(x => x.Id == next.Key);
-                value = next.Value;
+                if (!pending.Take(out id, out value)) return false;
+                d = displays.Find(x => x.Id == id);
             }
             if (d == null) return true;
             if (!Write(d, value))
             {
                 Thread.Sleep(60);
-                if (!Write(d, value)) Refresh(500);
+                if (!Write(d, value))
+                {
+                    WriteFailed?.Invoke(id);
+                    Refresh(500);
+                }
             }
             return true;
         }
 
         bool Write(Display d, int value)
         {
-            if (!d.Internal) return Native.SetVCPFeature(d.Handle, 0x10, (uint)Math.Round(value * d.Max / 100.0));
+            if (!d.Internal) return d.Max > 0 && Native.SetVCPFeature(d.Handle, 0x10, (uint)Math.Round(value * d.Max / 100.0));
+            if (!panels.TryGetValue(d.Id, out var panel)) return false;
             try
             {
-                panel?.InvokeMethod("WmiSetBrightness", new object[] { 0u, (byte)value });
-                return panel != null;
+                panel.InvokeMethod("WmiSetBrightness", new object[] { 0u, (byte)value });
+                return true;
             }
             catch (ManagementException) { return false; }
             catch (COMException) { return false; }
         }
 
-        void Scan()
+        bool Scan()
         {
             long started = clock.ElapsedMilliseconds;
             var names = Names();
-            var panels = Panels();
+            var levels = Panels();
             var found = new List<Display>();
             List<Display> old;
             lock (gate) old = displays;
             Release(old);
+            bool complete = true;
 
             foreach (var h in Native.Monitors())
             {
@@ -140,7 +197,7 @@ namespace LetThereBeLight
                 {
                     string key = i < keys.Count ? keys[i] : h + ":" + i;
                     var d = new Display { Id = key, Handle = physical[i].Handle };
-                    if (panels.TryGetValue(key, out int level))
+                    if (levels.TryGetValue(key, out int level))
                     {
                         d.Internal = true;
                         d.Name = "Laptop";
@@ -150,12 +207,18 @@ namespace LetThereBeLight
                     else
                     {
                         d.Name = names.TryGetValue(key, out string n) ? n : "Monitor";
-                        Read(d);
+                        if (!Read(d))
+                        {
+                            complete = false;
+                            var last = old.Find(x => x.Id == key && x.Ok && !x.Internal);
+                            if (last != null) { d.Max = last.Max; d.Value = last.Value; d.Ok = true; }
+                        }
                     }
                     found.Add(d);
                 }
             }
 
+            found.Sort((a, b) => a.Internal != b.Internal ? a.Internal.CompareTo(b.Internal) : string.CompareOrdinal(a.Id, b.Id));
             foreach (var same in found.GroupBy(d => d.Name).Where(x => x.Count() > 1))
             {
                 int k = 1;
@@ -168,14 +231,15 @@ namespace LetThereBeLight
                 {
                     var before = displays.Find(x => x.Id == d.Id);
                     bool userMoved = touched.TryGetValue(d.Id, out long at) && at >= started - 400;
-                    if (before != null && (userMoved || pending.ContainsKey(d.Id))) d.Value = before.Value;
+                    if (before != null && (userMoved || pending.Holds(d.Id))) d.Value = before.Value;
                 }
                 displays = found;
             }
             Interlocked.Exchange(ref lastRefresh, clock.ElapsedMilliseconds);
+            return complete;
         }
 
-        static void Read(Display d)
+        static bool Read(Display d)
         {
             for (int attempt = 0; attempt < 4; attempt++)
             {
@@ -184,8 +248,9 @@ namespace LetThereBeLight
                 d.Max = max;
                 d.Value = (int)Math.Round(Math.Min(current, max) * 100.0 / max);
                 d.Ok = true;
-                return;
+                return true;
             }
+            return false;
         }
 
         static void Release(List<Display> list)
@@ -222,10 +287,10 @@ namespace LetThereBeLight
             var map = new Dictionary<string, int>();
             Query("SELECT InstanceName, CurrentBrightness FROM WmiMonitorBrightness WHERE Active = TRUE",
                 o => map[Clean(o["InstanceName"])] = (byte)o["CurrentBrightness"]);
-            panel?.Dispose();
-            panel = null;
+            foreach (var p in panels.Values) p.Dispose();
+            panels.Clear();
             if (map.Count > 0)
-                Query("SELECT * FROM WmiMonitorBrightnessMethods WHERE Active = TRUE", o => { if (panel == null) panel = (ManagementObject)o.Clone(); });
+                Query("SELECT * FROM WmiMonitorBrightnessMethods WHERE Active = TRUE", o => panels[Clean(o["InstanceName"])] = (ManagementObject)o.Clone());
             return map;
         }
 

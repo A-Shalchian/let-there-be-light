@@ -96,7 +96,7 @@ namespace LetThereBeLight
             Controls.Add(login);
 
             var find = new Push { Text = "Find screens again", Bounds = R(Left0, 698, 158, 32), Px = P(13) };
-            find.Click += (o, e) => engine.Refresh();
+            find.Click += (o, e) => engine.Search();
             var quit = new Push { Text = "Quit the app", Bounds = R(616, 698, 118, 32), Px = P(13) };
             quit.Click += (o, e) => Application.Exit();
             Controls.Add(find);
