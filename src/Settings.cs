@@ -10,6 +10,7 @@ namespace LetThereBeLight
     static class Settings
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
         const string RunName = "LetThereBeLight";
         public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LetThereBeLight");
         static readonly string file = Path.Combine(Folder, "settings.ini");
@@ -34,6 +35,8 @@ namespace LetThereBeLight
             return map;
         }
 
+        public static void Announce() => Changed?.Invoke();
+
         static string Get(string key, string fallback) => values.TryGetValue(key, out string v) ? v : fallback;
 
         static void Put(string key, string value)
@@ -56,7 +59,9 @@ namespace LetThereBeLight
             try
             {
                 Directory.CreateDirectory(Folder);
-                File.WriteAllLines(file, values.Select(v => v.Key + "=" + v.Value));
+                string fresh = file + ".new";
+                File.WriteAllLines(fresh, values.Select(v => v.Key + "=" + v.Value));
+                if (File.Exists(file)) File.Replace(fresh, file, null); else File.Move(fresh, file);
                 dirty = false;
             }
             catch (IOException) { }
@@ -92,9 +97,15 @@ namespace LetThereBeLight
 
         public static bool AtLogin
         {
-            get { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k?.GetValue(RunName) != null; }
+            get
+            {
+                using (var approved = Registry.CurrentUser.OpenSubKey(ApprovedKey))
+                    if (approved?.GetValue(RunName) is byte[] state && state.Length > 0 && state[0] % 2 == 1) return false;
+                using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k?.GetValue(RunName) != null;
+            }
             set
             {
+                using (var approved = Registry.CurrentUser.CreateSubKey(ApprovedKey)) approved.DeleteValue(RunName, false);
                 using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
                     if (value) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\" --tray");
                     else k.DeleteValue(RunName, false);
