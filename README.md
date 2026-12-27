@@ -10,7 +10,7 @@ A brightness slider for every screen on Windows, behind one sun icon next to the
 
 - Sets the brightness of laptop screens and external monitors. External monitors need DDC/CI, which is usually on in the monitor's own menu.
 - Rename or hide a screen in settings.
-- Shows screens that do not answer, with a Retry button and the usual causes.
+- Shows screens that do not answer, with a Retry button and the usual causes. A report you can copy helps when you ask for help. It holds no names, paths or serial numbers.
 - Click the sun to open the sliders, or scroll over it to change every screen.
 - Turn on keyboard shortcuts in settings to change every screen from any app.
 - Auto brightness fades between a day level and a night level at times you set. It goes by the clock, not by the light in the room.

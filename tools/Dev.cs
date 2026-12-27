@@ -33,6 +33,7 @@ namespace LetThereBeLight
                 case "web": Web(args[1]); return 0;
                 case "demo": Demo(int.Parse(args[1]), int.Parse(args[2])); return 0;
                 case "windows": WindowSheet(args[1]); return 0;
+                case "small": SmallSheet(args[1]); return 0;
                 case "missing": MissingSheet(args[1]); return 0;
                 case "levelbar": BarSheet(args[1]); return 0;
                 case "selftest": return SelfTest();
@@ -173,6 +174,20 @@ namespace LetThereBeLight
                 sheet.Save(path, ImageFormat.Png);
             }
             Directory.Delete(Settings.Folder, true);
+        }
+
+        static void SmallSheet(string path)
+        {
+            Hide();
+            using (var engine = Fake(Enumerable.Range(1, 6).Select(i => Screen("m" + i, "Monitor " + i, i != 3, i * 10)).ToArray()))
+            using (var hotkeys = new Hotkeys())
+            using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 1366, 600), 1))
+            {
+                window.Show();
+                window.Open(SettingsWindow.ScreensPage);
+                Snap(window, path);
+                window.Close();
+            }
         }
 
         static void Snap(Form window, string path)
@@ -392,6 +407,8 @@ namespace LetThereBeLight
             TestMissing(yes);
             TestNames(yes);
             TestHidden(yes);
+            TestReport(yes);
+            TestKeyboard(yes);
             Directory.Delete(Settings.Folder, true);
             const int day = 420, night = 1140;
             check("noon", Auto.Daylight(720, day, night), 1);
@@ -1074,8 +1091,10 @@ namespace LetThereBeLight
                 flyout.Sync(true);
                 yes("a typed name is saved on leaving the box", Settings.ScreenName("b") == "Right" && flyout.Notice.Title == "Right");
                 boxes[1].Text = "DELL";
-                window.Close();
+                boxes[1].Focus();
+                boxes[0].Focus();
                 yes("the old name typed back is not stored", Settings.ScreenName("b") == null);
+                window.Close();
             }
             Settings.Rename(id, "");
             yes("a cleared name is gone", Settings.ScreenName(id) == null);
@@ -1126,6 +1145,60 @@ namespace LetThereBeLight
                 flyout.NudgeAll(5);
                 yes("hiding every screen is safe", flyout.Level == null && level("a") == 95 && Screens.Empty(true, new List<Display>(), true) == "Your screens are hidden in settings");
             }
+        }
+
+        static void TestReport(Action<string, bool> yes)
+        {
+            const string id = "DISPLAY\\GSM5B09\\5&2F1A&0&UID43SERIAL77";
+            var screens = new List<Display> { Screen(id, "LG ULTRAWIDE", false), Screen("p", "Laptop", true, 50, true), Screen("tv", "TV", true, 20) };
+            Settings.Rename(id, "Private name");
+            Settings.Hide("tv", true);
+            string text = Report.Write("1.2.3.4", "Windows 11", new List<string> { "Card, driver 5.6" }, screens);
+            yes("report states the facts", text == string.Join("\r\n", "Let There Be Light 1.2.3.4", "Windows 11", "Graphics: Card, driver 5.6",
+                "Screen 1: LG ULTRAWIDE, external, does not answer", "Screen 2: Laptop, built in, answers, 50%", "Screen 3: TV, external, answers, 20%, hidden", ""));
+            string real = Report.Make(screens);
+            Console.WriteLine(real);
+            foreach (string secret in new[] { Environment.UserName, Environment.MachineName, "GSM5B09", "SERIAL77", "UID43", "Private name", "\\", ":\\" })
+                yes("report leaves out private data", real.IndexOf(secret, StringComparison.OrdinalIgnoreCase) < 0);
+            yes("report has the Windows and driver versions", real.Contains(Environment.OSVersion.Version.Build.ToString()) && real.Contains(", driver "));
+            yes("report works with no screens", Report.Write("1", "Windows", new List<string>(), new List<Display>()).Contains("No screens found"));
+            Settings.Rename(id, "");
+        }
+
+        static void TestKeyboard(Action<string, bool> yes)
+        {
+            Settings.Shortcuts = true;
+            using (var engine = Fake(Screen("a", "DELL", true, 40), Screen("b", "LG", false)))
+            using (var hotkeys = new Hotkeys())
+            using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 4000, 4000), 1))
+            {
+                window.Show();
+                window.Activate();
+                for (int page = 0; page < SettingsWindow.Tabs.Length; page++)
+                {
+                    window.Open(page);
+                    Application.DoEvents();
+                    var wanted = All(window).Where(c => c.Visible && c.Enabled && c.TabStop && c.CanSelect && !(c is Panel)).ToList();
+                    var reached = new HashSet<Control>();
+                    for (var at = window.GetNextControl(window, true); at != null; at = window.GetNextControl(at, true)) reached.Add(at);
+                    yes("tab reaches everything on " + SettingsWindow.Tabs[page], wanted.Count > 3 && wanted.All(reached.Contains));
+                    yes("everything has a name on " + SettingsWindow.Tabs[page], wanted.All(c => !string.IsNullOrEmpty(c.AccessibilityObject.Name)));
+                }
+                window.Open(SettingsWindow.BrightnessPage);
+                var field = All(window).OfType<KeyField>().First();
+                field.Focus();
+                Func<Keys, bool> press = keys =>
+                {
+                    var message = new Message();
+                    return (bool)typeof(KeyField).GetMethod("ProcessCmdKey", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(field, new object[] { message, keys });
+                };
+                var chosen = new Hotkey(Hotkey.Ctrl | Hotkey.Alt | Hotkey.Shift, Keys.F21);
+                yes("pressing keys in a box picks them", press(Keys.Control | Keys.Alt | Keys.Shift | Keys.F21) && Settings.Shortcut(0).Equals(chosen) && field.AccessibilityObject.Value == chosen.ToString());
+                yes("a bare key says what is missing", press(Keys.A) && Settings.Shortcut(0).Equals(chosen) && field.AccessibilityObject.Description == "Add Ctrl, Alt or Win");
+                yes("tab still leaves the box", !press(Keys.Tab) && !press(Keys.Shift | Keys.Tab));
+                window.Close();
+            }
+            Settings.Shortcuts = false;
         }
 
         static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));

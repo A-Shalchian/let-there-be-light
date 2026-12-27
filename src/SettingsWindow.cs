@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace LetThereBeLight
@@ -32,6 +33,7 @@ namespace LetThereBeLight
         readonly List<Stepper> times = new List<Stepper>();
         readonly List<Panel> pages = new List<Panel>();
         readonly List<ScreenRow> rows = new List<ScreenRow>();
+        bool copying;
         Panel list;
         Words none;
         Control into;
@@ -174,7 +176,31 @@ namespace LetThereBeLight
             var find = new Push { Text = "Find screens again", Bounds = R(Left0, 460, 158, 32), Px = P(13) };
             find.Click += (o, e) => engine.Search();
             into.Controls.Add(find);
+            var copy = new Push { Text = "Copy report", Bounds = R(Left0 + 170, 460, 130, 32), Px = P(13) };
+            copy.Click += (o, e) => CopyReport(copy);
+            into.Controls.Add(copy);
+            into.Controls.Add(new Words { Text = "Facts about your screens, graphics driver and Windows. Nothing is sent.", Px = P(12), Bounds = R(Left0 + 314, 467, 396, 18) });
             ShowScreens();
+        }
+
+        void CopyReport(Push button)
+        {
+            if (copying) return;
+            copying = true;
+            button.Text = "Copying";
+            var screens = Screens.List(engine);
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string text = Report.Make(screens);
+                try { BeginInvoke(new Action(() => { button.Text = Copy(text) ? "Copied" : "Try again"; copying = false; })); }
+                catch (InvalidOperationException) { }
+            });
+        }
+
+        static bool Copy(string text)
+        {
+            try { Clipboard.SetDataObject(text, true, 5, 100); return true; }
+            catch (ExternalException) { return false; }
         }
 
         public void ShowScreens()
