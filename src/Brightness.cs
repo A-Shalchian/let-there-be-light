@@ -104,7 +104,7 @@ namespace LetThereBeLight
         long lastRefresh = -100000;
 
         public event Action Changed;
-        public event Action<string> WriteFailed;
+        public event Action<string> WriteFailed, Forgot;
         public event Action<string, int> PanelWritten;
 
         public Engine(Hardware hardware = null)
@@ -392,20 +392,18 @@ namespace LetThereBeLight
 
         bool Returned(Display d, Display last)
         {
+            bool ours, kept = d.Raw == LimitsOf(d.Id).Within(last.Raw, last.Max);
             lock (gate)
             {
                 if (!returning.Contains(d.Id)) return true;
-                bool ours = putBack && !d.Internal && d.Max == last.Max && !leave.Contains(d.Id) && !pending.Holds(d.Id);
+                ours = putBack && !d.Internal && d.Max == last.Max && !leave.Contains(d.Id) && !pending.Holds(d.Id);
                 if (ours && asleep) return false;
-                if (!ours)
-                {
-                    returning.Remove(d.Id);
-                    return true;
-                }
+                if (!ours || kept) returning.Remove(d.Id);
             }
-            if (d.Raw == LimitsOf(d.Id).Within(last.Raw, last.Max))
+            if (kept) return true;
+            if (!ours)
             {
-                lock (gate) returning.Remove(d.Id);
+                Forgot?.Invoke(d.Id);
                 return true;
             }
             if (Resend(d, last)) return true;

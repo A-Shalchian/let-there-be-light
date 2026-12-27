@@ -91,6 +91,7 @@ namespace LetThereBeLight
             SystemEvents.PowerModeChanged += OnPower;
             SystemEvents.UserPreferenceChanged += OnPreference;
             engine.WriteFailed += id => Ui(() => auto.Missed(id));
+            engine.Forgot += id => Ui(() => auto.Missed(id));
             hotkeys.Pressed += OnShortcut;
             hotkeys.Apply();
             foreach (string id in Settings.LimitedScreens) engine.Limit(id, Settings.Limits(id), false);

@@ -412,6 +412,7 @@ namespace LetThereBeLight
             TestBrightnessKeys(yes);
             TestPanelWatch(yes);
             TestWake(yes);
+            TestAutoAfterWake(yes);
             TestReport(yes);
             TestKeyboard(yes);
             Directory.Delete(Settings.Folder, true);
@@ -1694,6 +1695,46 @@ namespace LetThereBeLight
             Settings.BrightnessKeys = true;
             for (int i = 0; i < 50; i++) new Wake(a => a()).Dispose();
             yes("quitting while windows calls is safe", true);
+        }
+
+        static void TestAutoAfterWake(Action<string, bool> yes)
+        {
+            Settings.SetLevels("A", 40, 40);
+            Settings.Auto = true;
+            foreach (bool slow in new[] { false, true })
+                using (var bench = new Bench("A"))
+                using (var auto = new Auto(bench.Engine))
+                {
+                    var hardware = bench.Hardware;
+                    var todo = new ConcurrentQueue<Action>();
+                    Func<int, int, bool> reaches = (level, ms) => bench.Wait(() =>
+                    {
+                        while (todo.TryDequeue(out var next)) next();
+                        return hardware.Level["A"] == level;
+                    }, ms);
+                    bench.Engine.Changed += () => todo.Enqueue(auto.Tick);
+                    bench.Engine.Forgot += id => todo.Enqueue(() => auto.Missed(id));
+                    bench.Start();
+                    yes("auto sets its level", reaches(40, 3000));
+                    Thread.Sleep(450);
+                    bench.Scan();
+                    reaches(-1, 100);
+                    bench.Engine.Slept();
+                    hardware.Level["A"] = 100;
+                    if (slow) hardware.Silent.Add("A");
+                    auto.Forget();
+                    bench.Engine.Woke();
+                    auto.Tick();
+                    if (slow) Thread.Sleep(250);
+                    hardware.Silent.Clear();
+                    yes("auto brings its level back after waking" + (slow ? ", slow screen" : ""), reaches(40, 3000));
+                    Thread.Sleep(450);
+                    hardware.Level["A"] = 60;
+                    bench.Scan();
+                    reaches(-1, 300);
+                    yes("auto still leaves the monitor's own buttons alone" + (slow ? ", slow screen" : ""), hardware.Level["A"] == 60);
+                }
+            Settings.Auto = false;
         }
 
         static void TestReport(Action<string, bool> yes)
