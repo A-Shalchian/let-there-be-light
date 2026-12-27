@@ -31,7 +31,7 @@ namespace LetThereBeLight
             this.engine = engine;
             s = scale;
             Text = "Let There Be Light settings";
-            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            AppIcon.Use(this);
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -270,9 +270,9 @@ namespace LetThereBeLight
         {
             D.Fill(g, r, 8, Skin.Field);
             Ring(g, r, 8);
-            float size = r.Width * 0.52f;
-            g.TranslateTransform(r.X + (r.Width - size) / 2, r.Y + (r.Height - size) / 2);
-            logo.Paint(g, size, Checked ? Skin.Accent : Skin.Text);
+            int size = (int)Math.Round(r.Width * 0.27f) * 2;
+            using (var glyph = logo.Glyph(size, Checked ? Skin.Accent : Skin.Text))
+                g.DrawImage(glyph, new Rectangle((int)(r.X + (r.Width - size) / 2), (int)(r.Y + (r.Height - size) / 2), size, size));
         }
     }
 

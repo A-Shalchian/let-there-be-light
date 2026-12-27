@@ -81,7 +81,7 @@ namespace LetThereBeLight
             {
                 using (var g = CreateGraphics()) s = g.DpiX / 96f;
                 Text = "Let There Be Light Setup";
-                Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                AppIcon.Use(this);
                 AutoScaleMode = AutoScaleMode.None;
                 ClientSize = new Size(P(440), P(290));
                 FormBorderStyle = FormBorderStyle.FixedSingle;

@@ -153,14 +153,10 @@ namespace LetThereBeLight
             light = Settings.Light;
             barLight = Settings.TaskbarLight;
             var logo = Logos.All[Logos.Find(Settings.Icon)];
-            int size = SystemInformation.SmallIconSize.Width;
-            using (var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb))
+            uint dpi = GetDpiForWindow(FindWindow("Shell_TrayWnd", null));
+            int size = dpi == 0 ? SystemInformation.SmallIconSize.Width : (int)Math.Round(16 * dpi / 96f);
+            using (var bmp = logo.Glyph(size, Settings.TaskbarLight ? D.C(0x1B1B1B) : Color.White))
             {
-                using (var g = Graphics.FromImage(bmp))
-                {
-                    D.Quality(g);
-                    logo.Paint(g, size, Settings.TaskbarLight ? D.C(0x1B1B1B) : Color.White);
-                }
                 var old = icon.Icon;
                 IntPtr h = bmp.GetHicon();
                 using (var temp = Icon.FromHandle(h)) icon.Icon = (Icon)temp.Clone();
@@ -237,6 +233,8 @@ namespace LetThereBeLight
         [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr h);
         [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr message, ref MouseData data);
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string kind, string name);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
     }
 

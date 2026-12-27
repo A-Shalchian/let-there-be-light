@@ -1,10 +1,12 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Windows.Forms;
 
 namespace LetThereBeLight
 {
@@ -32,6 +34,31 @@ namespace LetThereBeLight
                 catch (Win32Exception) { }
                 catch (InvalidOperationException) { }
         }
+    }
+
+    static class AppIcon
+    {
+        public static void Use(Form form)
+        {
+            var handles = new IntPtr[2];
+            form.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            form.Shown += (s, e) =>
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    int size = (int)Math.Round((i == 0 ? 16 : 32) * GetDpiForWindow(form.Handle) / 96f);
+                    handles[i] = LoadImage(GetModuleHandle(null), (IntPtr)32512, 1, size, size, 0);
+                    if (handles[i] != IntPtr.Zero) SendMessage(form.Handle, 0x80, (IntPtr)i, handles[i]);
+                }
+            };
+            form.Disposed += (s, e) => { foreach (var h in handles) if (h != IntPtr.Zero) DestroyIcon(h); };
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadImage(IntPtr module, IntPtr name, int type, int w, int h, int flags);
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+        [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
     }
 
     static class Shortcut
