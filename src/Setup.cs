@@ -26,7 +26,7 @@ namespace LetThereBeLight
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Contains("/S"))
             {
-                Install(!args.Contains("/NOSTARTUP"));
+                Install(!args.Contains("/NOSTARTUP") && StartupChoice());
                 if (!args.Contains("/NOLAUNCH")) Process.Start(Exe, "--tray");
                 return 0;
             }
@@ -36,16 +36,15 @@ namespace LetThereBeLight
 
         static void Install(bool startup)
         {
-            foreach (var p in Process.GetProcessesByName("LetThereBeLight")) { p.Kill(); p.WaitForExit(3000); }
+            Running.Stop();
             Directory.CreateDirectory(Folder);
             using (var source = Assembly.GetExecutingAssembly().GetManifestResourceStream("app"))
             using (var target = File.Create(Exe)) source.CopyTo(target);
 
-            Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Let There Be Light.lnk"));
-            using (var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+            using (var run = Registry.CurrentUser.CreateSubKey(RunKey))
                 if (startup) run.SetValue("LetThereBeLight", "\"" + Exe + "\" --tray");
                 else run.DeleteValue("LetThereBeLight", false);
-            using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LetThereBeLight"))
+            using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
                 k.SetValue("DisplayName", "Let There Be Light");
                 k.SetValue("DisplayVersion", "1.0.0");
@@ -57,16 +56,17 @@ namespace LetThereBeLight
                 k.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             }
+            Shortcut.Create(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Let There Be Light.lnk"), Exe, Folder);
         }
 
-        static void Shortcut(string path)
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LetThereBeLight";
+
+        static bool StartupChoice()
         {
-            var type = Type.GetTypeFromProgID("WScript.Shell");
-            object shell = Activator.CreateInstance(type);
-            object link = type.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { path });
-            link.GetType().InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { Exe });
-            link.GetType().InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, link, new object[] { Folder });
-            link.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
+            using (var entry = Registry.CurrentUser.OpenSubKey(UninstallKey))
+            using (var run = Registry.CurrentUser.OpenSubKey(RunKey))
+                return entry == null || run?.GetValue("LetThereBeLight") != null;
         }
 
         sealed class Window : Form
@@ -88,7 +88,7 @@ namespace LetThereBeLight
                 MaximizeBox = false;
                 StartPosition = FormStartPosition.CenterScreen;
                 DoubleBuffered = true;
-                startup = new CheckBox { Text = "Start with Windows", Checked = true, AutoSize = true, ForeColor = Color.White, BackColor = Color.FromArgb(20, 23, 46), Font = new Font("Segoe UI", 10), Location = new Point(P(28), P(240)) };
+                startup = new CheckBox { Text = "Start with Windows", Checked = StartupChoice(), AutoSize = true, ForeColor = Color.White, BackColor = Color.FromArgb(20, 23, 46), Font = new Font("Segoe UI", 10), Location = new Point(P(28), P(240)) };
                 go = new Button { Text = "Install", FlatStyle = FlatStyle.Flat, BackColor = D.C(0xFFC163), ForeColor = D.C(0x2A1A10), Font = new Font("Segoe UI Semibold", 10), Size = new Size(P(120), P(38)), Location = new Point(P(292), P(230)), Cursor = Cursors.Hand };
                 go.FlatAppearance.BorderSize = 0;
                 go.Click += (o, e) => Go();
@@ -106,6 +106,7 @@ namespace LetThereBeLight
                 try
                 {
                     Install(startup.Checked);
+                    Process.Start(Exe, "--tray");
                     installed = true;
                     line = "Installed. Look for the sun next to your clock.";
                     go.Text = "Open";

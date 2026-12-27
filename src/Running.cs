@@ -1,0 +1,90 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+namespace LetThereBeLight
+{
+    static class Running
+    {
+        public const string QuitEvent = @"Local\LetThereBeLight.Quit";
+
+        static Process[] Others()
+        {
+            var me = Process.GetCurrentProcess();
+            return Process.GetProcessesByName("LetThereBeLight").Where(p => p.SessionId == me.SessionId && p.Id != me.Id).ToArray();
+        }
+
+        public static void Stop()
+        {
+            if (Others().Length == 0) return;
+            if (EventWaitHandle.TryOpenExisting(QuitEvent, out var quit))
+                using (quit)
+                {
+                    quit.Set();
+                    for (int i = 0; i < 30 && Others().Length > 0; i++) Thread.Sleep(100);
+                }
+            foreach (var p in Others())
+                try { p.Kill(); p.WaitForExit(3000); }
+                catch (Win32Exception) { }
+                catch (InvalidOperationException) { }
+        }
+    }
+
+    static class Shortcut
+    {
+        public static bool Create(string path, string target, string folder)
+        {
+            try
+            {
+                var link = (IShellLink)new ShellLink();
+                link.SetPath(target);
+                link.SetWorkingDirectory(folder);
+                ((IPersistFile)link).Save(path, true);
+                return true;
+            }
+            catch (COMException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+        class ShellLink { }
+
+        [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+        interface IShellLink
+        {
+            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int size, IntPtr data, int flags);
+            void GetIDList(out IntPtr list);
+            void SetIDList(IntPtr list);
+            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder name, int size);
+            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string name);
+            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir, int size);
+            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int size);
+            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+            void GetHotkey(out short key);
+            void SetHotkey(short key);
+            void GetShowCmd(out int show);
+            void SetShowCmd(int show);
+            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int size, out int index);
+            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, int reserved);
+            void Resolve(IntPtr window, int flags);
+            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
+        }
+
+        [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("0000010b-0000-0000-C000-000000000046")]
+        interface IPersistFile
+        {
+            void GetClassID(out Guid id);
+            [PreserveSig] int IsDirty();
+            void Load([MarshalAs(UnmanagedType.LPWStr)] string file, int mode);
+            void Save([MarshalAs(UnmanagedType.LPWStr)] string file, [MarshalAs(UnmanagedType.Bool)] bool remember);
+            void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string file);
+            void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string file);
+        }
+    }
+}

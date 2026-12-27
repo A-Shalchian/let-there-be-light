@@ -15,10 +15,11 @@ function Invoke-Csc($arguments) {
 
 $draw = 'src\Draw.cs', 'src\Logos.cs'
 $core = $draw + 'src\Designs.cs', 'src\Brightness.cs', 'src\Settings.cs', 'src\Auto.cs'
-$app = $core + 'src\Program.cs', 'src\Flyout.cs', 'src\SettingsWindow.cs'
+$app = $core + 'src\Running.cs', 'src\Program.cs', 'src\Flyout.cs', 'src\SettingsWindow.cs'
 & dotnet exec $csc @($common -replace '-target:winexe', '-target:exe') '-nowarn:0649' '-out:build\dev.exe' $core 'tools\Dev.cs'
 if ($LASTEXITCODE -ne 0) { throw 'Compile failed' }
 & build\dev.exe icon build\app.ico 'Sun'
 Invoke-Csc (@('-out:build\LetThereBeLight.exe', '-win32icon:build\app.ico') + $app)
-Invoke-Csc @('-nowarn:0649', '-out:dist\LetThereBeLight-Setup.exe', '-win32icon:build\app.ico', '-resource:build\LetThereBeLight.exe,app', 'src\Setup.cs', 'src\Draw.cs')
+Invoke-Csc @('-nowarn:0649', '-out:dist\LetThereBeLight-Setup.exe', '-win32icon:build\app.ico', '-resource:build\LetThereBeLight.exe,app', 'src\Setup.cs', 'src\Running.cs', 'src\Draw.cs')
+if (Test-Path site) { Copy-Item dist\LetThereBeLight-Setup.exe site\ }
 Get-Item build\LetThereBeLight.exe, dist\LetThereBeLight-Setup.exe | ForEach-Object { '{0}  {1:N0} KB' -f $_.Name, ($_.Length / 1KB) }
