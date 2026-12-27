@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -26,20 +27,26 @@ namespace LetThereBeLight
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Contains("/S"))
             {
-                Install(!args.Contains("/NOSTARTUP") && StartupChoice());
-                if (!args.Contains("/NOLAUNCH")) Process.Start(Exe, "--tray");
-                return 0;
+                try
+                {
+                    Install(!args.Contains("/NOSTARTUP") && StartupChoice());
+                    if (!args.Contains("/NOLAUNCH")) Process.Start(Exe, "--tray");
+                    return 0;
+                }
+                catch (Exception e) when (Refused(e)) { return 1; }
             }
             Application.Run(new Window());
             return 0;
         }
 
+        static bool Refused(Exception e) => e is IOException || e is UnauthorizedAccessException || e is Win32Exception;
+
         static void Install(bool startup)
         {
-            Running.Stop();
+            if (!Running.Stop()) throw new IOException("quit Let There Be Light first.");
             Directory.CreateDirectory(Folder);
             using (var source = Assembly.GetExecutingAssembly().GetManifestResourceStream("app"))
-            using (var target = File.Create(Exe)) source.CopyTo(target);
+                Files.Write(Exe, source);
 
             using (var run = Registry.CurrentUser.CreateSubKey(RunKey))
                 if (startup) run.SetValue("LetThereBeLight", "\"" + Exe + "\" --tray");
@@ -112,7 +119,7 @@ namespace LetThereBeLight
                     go.Text = "Open";
                     startup.Visible = false;
                 }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                catch (Exception e) when (Refused(e))
                 {
                     line = "Could not install: " + e.Message;
                 }

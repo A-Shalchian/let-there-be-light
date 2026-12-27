@@ -8,6 +8,8 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 
@@ -27,6 +29,7 @@ namespace LetThereBeLight
                 case "demo": Demo(int.Parse(args[1]), int.Parse(args[2])); return 0;
                 case "selftest": return SelfTest();
                 case "autotest": return AutoTest();
+                case "helper": return Helper(args[1] == "stubborn");
             }
             return 2;
         }
@@ -279,6 +282,8 @@ namespace LetThereBeLight
             check("only the newest value is sent", x == "a" ? newest : 77, 77);
             AddsUpWheelSteps(check);
             MakesPersianShortcut(check);
+            StopsTheOldCopy(check);
+            WaitsForLockedFile(check);
             KeepsLastValue(check);
             ReachesEveryScreen(check);
             KeepsSkippedScreen(check);
@@ -313,6 +318,59 @@ namespace LetThereBeLight
                 check("a missing start menu folder does not stop the install", Shortcut.Create(Path.Combine(folder, "gone", "app.lnk"), target, folder) ? 1 : 0, 0);
                 using (File.Open(link, FileMode.Open, FileAccess.Read, FileShare.None))
                     check("a locked shortcut does not stop the install", Shortcut.Create(link, target, folder) ? 1 : 0, 0);
+            });
+        }
+
+        static int Helper(bool stubborn)
+        {
+            if (stubborn)
+            {
+                var nobody = new RawSecurityDescriptor("D:");
+                var bytes = new byte[nobody.BinaryLength];
+                nobody.GetBinaryForm(bytes, 0);
+                const int accessList = 4;
+                if (!SetKernelObjectSecurity(new IntPtr(-1), accessList, bytes)) return 1;
+            }
+            Console.WriteLine("ready");
+            Console.In.ReadToEnd();
+            return 0;
+        }
+
+        [DllImport("advapi32.dll")] static extern bool SetKernelObjectSecurity(IntPtr handle, int kind, byte[] descriptor);
+
+        static void StopsTheOldCopy(Action<string, double, double> check)
+        {
+            WithPersianFolder(folder =>
+            {
+                string name = "light-check-" + Guid.NewGuid().ToString("N"), quit = @"Local\" + name;
+                string exe = Path.Combine(folder, name + ".exe");
+                File.Copy(Process.GetCurrentProcess().MainModule.FileName, exe);
+                var locked = new EventWaitHandleSecurity();
+                locked.AddAccessRule(new EventWaitHandleAccessRule(WindowsIdentity.GetCurrent().User, EventWaitHandleRights.FullControl, AccessControlType.Deny));
+                using (new EventWaitHandle(false, EventResetMode.AutoReset, quit, out _, locked))
+                    foreach (var kind in new[] { "normal", "stubborn" })
+                        using (var helper = Process.Start(new ProcessStartInfo(exe, "helper " + kind) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true }))
+                        {
+                            bool ready = helper.StandardOutput.ReadLine() == "ready", stopped = Running.Stop(name, quit);
+                            check(kind + " old copy was running", ready ? 1 : 0, 1);
+                            check(kind + " old copy reported as stopped", stopped ? 1 : 0, kind == "normal" ? 1 : 0);
+                            helper.StandardInput.Close();
+                            helper.WaitForExit(5000);
+                        }
+                check("nothing to stop is fine", Running.Stop(name, quit) ? 1 : 0, 1);
+            });
+        }
+
+        static void WaitsForLockedFile(Action<string, double, double> check)
+        {
+            WithPersianFolder(folder =>
+            {
+                string path = Path.Combine(folder, "app.exe");
+                File.WriteAllText(path, "old");
+                var held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using (new Timer(_ => held.Dispose(), null, 300, Timeout.Infinite))
+                    Files.Write(path, new MemoryStream(new byte[] { 1, 2, 3, 4 }));
+                check("install waits for a locked file", new FileInfo(path).Length, 4);
             });
         }
 

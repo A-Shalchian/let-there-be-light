@@ -15,25 +15,45 @@ namespace LetThereBeLight
     {
         public const string QuitEvent = @"Local\LetThereBeLight.Quit";
 
-        static Process[] Others()
+        static Process[] Others(string name)
         {
             var me = Process.GetCurrentProcess();
-            return Process.GetProcessesByName("LetThereBeLight").Where(p => p.SessionId == me.SessionId && p.Id != me.Id).ToArray();
+            return Process.GetProcessesByName(name).Where(p => p.SessionId == me.SessionId && p.Id != me.Id).ToArray();
         }
 
-        public static void Stop()
+        public static bool Stop(string name = "LetThereBeLight", string quitEvent = QuitEvent)
         {
-            if (Others().Length == 0) return;
-            if (EventWaitHandle.TryOpenExisting(QuitEvent, out var quit))
-                using (quit)
-                {
-                    quit.Set();
-                    for (int i = 0; i < 30 && Others().Length > 0; i++) Thread.Sleep(100);
-                }
-            foreach (var p in Others())
+            if (Others(name).Length == 0) return true;
+            try
+            {
+                if (EventWaitHandle.TryOpenExisting(quitEvent, out var quit))
+                    using (quit)
+                    {
+                        quit.Set();
+                        for (int i = 0; i < 30 && Others(name).Length > 0; i++) Thread.Sleep(100);
+                    }
+            }
+            catch (UnauthorizedAccessException) { }
+            foreach (var p in Others(name))
                 try { p.Kill(); p.WaitForExit(3000); }
                 catch (Win32Exception) { }
                 catch (InvalidOperationException) { }
+            return Others(name).Length == 0;
+        }
+    }
+
+    static class Files
+    {
+        public static void Write(string path, Stream source)
+        {
+            for (int tries = 0; ; tries++)
+                try
+                {
+                    source.Position = 0;
+                    using (var target = File.Create(path)) source.CopyTo(target);
+                    return;
+                }
+                catch (Exception e) when (tries < 20 && (e is IOException || e is UnauthorizedAccessException)) { Thread.Sleep(100); }
         }
     }
 
