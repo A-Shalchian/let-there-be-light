@@ -114,6 +114,12 @@ namespace LetThereBeLight
             Choose("name " + id, name.Length == 0 ? null : name);
         }
 
+        public static Limits Limits(string id) => LetThereBeLight.Limits.Load(Get("limits " + id, ""));
+        public static void SetLimits(string id, Limits to) => Choose("limits " + id, to.Any ? to.Low + "," + to.High : null);
+        public static IEnumerable<string> LimitedScreens => Ids("limits ");
+
+        static IEnumerable<string> Ids(string kind) => values.Keys.Where(k => k.StartsWith(kind, StringComparison.Ordinal)).Select(k => k.Substring(kind.Length)).ToList();
+
         public static bool Hidden(string id) => Get("hide " + id, "0") == "1";
         public static void Hide(string id, bool on) => Choose("hide " + id, on ? "1" : null);
 

@@ -86,6 +86,7 @@ namespace LetThereBeLight
             engine.WriteFailed += id => Ui(() => auto.Missed(id));
             hotkeys.Pressed += OnShortcut;
             hotkeys.Apply();
+            foreach (string id in Settings.LimitedScreens) engine.Limit(id, Settings.Limits(id), false);
             engine.Start();
             if (open) Ui(Toggle);
         }

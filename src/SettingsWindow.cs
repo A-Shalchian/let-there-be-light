@@ -150,15 +150,17 @@ namespace LetThereBeLight
 
         void BuildScreens()
         {
-            Row("Your screens", "Type a new name, or clear it to get the old name back. A hidden screen is left alone by this app.", 8);
-            into.Controls.Add(new Words { Text = "Show", Px = P(12), Bounds = R(694, 36, 40, 18) });
-            list = Group(Left0, 58, 720, 176);
+            Row("Your screens", "Rename, limit or hide a screen.", 8);
+            into.Controls.Add(new Words { Text = "Lowest", Px = P(12), Bounds = R(Left0 + 304, 38, 100, 18) });
+            into.Controls.Add(new Words { Text = "Highest", Px = P(12), Bounds = R(Left0 + 454, 38, 100, 18) });
+            into.Controls.Add(new Words { Text = "Show", Px = P(12), Bounds = R(694, 38, 40, 18) });
+            list = Group(Left0, 58, 720, 224);
             list.Width = P(706) + SystemInformation.VerticalScrollBarWidth;
             list.AutoScroll = true;
             none = new Words { Text = "No screens found yet", Px = P(13), Bounds = R(0, 8, 400, 20) };
             list.Controls.Add(none);
 
-            Row("If a screen does not answer", "A PC sets the brightness of a monitor through a feature called DDC/CI. These are the usual problems.", 250);
+            Row("If a screen does not answer", "A PC sets the brightness of a monitor through a feature called DDC/CI. These are the usual problems.", 292);
             string[,] causes =
             {
                 { "DDC/CI is off", "Turn it on in the monitor's own menu, with the buttons on the monitor." },
@@ -169,18 +171,18 @@ namespace LetThereBeLight
             };
             for (int i = 0; i < causes.GetLength(0); i++)
             {
-                float y = 302 + i * 28;
+                float y = 342 + i * 26;
                 into.Controls.Add(new Words { Text = causes[i, 0], Strong = true, Px = P(13), Bounds = R(Left0, y, 136, 20) });
                 into.Controls.Add(new Words { Text = causes[i, 1], Px = P(13), Bounds = R(Left0 + 136, y, 574, 20) });
             }
 
-            var find = new Push { Text = "Find screens again", Bounds = R(Left0, 460, 158, 32), Px = P(13) };
+            var find = new Push { Text = "Find screens again", Bounds = R(Left0, 484, 158, 32), Px = P(13) };
             find.Click += (o, e) => engine.Search();
             into.Controls.Add(find);
-            var copy = new Push { Text = "Copy report", Bounds = R(Left0 + 170, 460, 130, 32), Px = P(13) };
+            var copy = new Push { Text = "Copy report", Bounds = R(Left0 + 170, 484, 130, 32), Px = P(13) };
             copy.Click += (o, e) => CopyReport(copy);
             into.Controls.Add(copy);
-            into.Controls.Add(new Words { Text = "Facts about your screens, graphics driver and Windows. Nothing is sent.", Px = P(12), Bounds = R(Left0 + 314, 467, 396, 18) });
+            into.Controls.Add(new Words { Text = "Facts about your screens, graphics driver and Windows. Nothing is sent.", Px = P(12), Bounds = R(Left0 + 314, 491, 396, 18) });
             ShowScreens();
         }
 
@@ -218,7 +220,7 @@ namespace LetThereBeLight
                 list.AutoScrollPosition = Point.Empty;
                 for (int i = 0; i < screens.Count; i++)
                 {
-                    var row = new ScreenRow(screens[i].Id, s) { Bounds = R(0, i * 44, 706, 44) };
+                    var row = new ScreenRow(engine, screens[i].Id, s) { Bounds = R(0, i * 56, 706, 56) };
                     rows.Add(row);
                     list.Controls.Add(row);
                 }
@@ -257,7 +259,7 @@ namespace LetThereBeLight
         void Time(string label, float x, float y, int minutes, Action<int> set)
         {
             into.Controls.Add(new Words { Text = label, Px = P(13), Bounds = R(x, y + 6, 84, 20) });
-            var step = new Stepper { AccessibleName = label, Bounds = R(x + 84, y, 140, 32), Px = P(13), Minutes = minutes, Enabled = Settings.Auto };
+            var step = new Stepper { AccessibleName = label, Bounds = R(x + 84, y, 140, 32), Px = P(13), Value = minutes, Around = true, Say = v => DateTime.Today.AddMinutes(v).ToShortTimeString(), Enabled = Settings.Auto };
             step.Moved += set;
             times.Add(step);
             into.Controls.Add(step);
@@ -337,19 +339,30 @@ namespace LetThereBeLight
         readonly NameBox name;
         readonly Words status;
         readonly Switch show;
+        readonly Stepper low, high;
         Kind kind;
         string own;
 
-        public ScreenRow(string id, float s)
+        public ScreenRow(Engine engine, string id, float s)
         {
             Id = id;
             this.s = s;
             DoubleBuffered = true;
             name = new NameBox(P(14)) { Bounds = new Rectangle(P(34), P(4), P(230), P(32)) };
             name.Renamed += text => Settings.Rename(Id, text == own ? "" : text);
-            status = new Words { Px = P(13), Bounds = new Rectangle(P(284), P(8), P(200), P(24)) };
+            status = new Words { Px = P(12), Bounds = new Rectangle(P(44), P(36), P(220), P(18)) };
             Controls.Add(name);
             Controls.Add(status);
+            low = Limit(300);
+            high = Limit(450);
+            Action limit = () =>
+            {
+                var to = new Limits(low.Value, high.Value);
+                engine.Limit(Id, to, !Settings.Hidden(Id));
+                Settings.SetLimits(Id, to);
+            };
+            low.Moved += _ => limit();
+            high.Moved += _ => limit();
             show = new Switch { Bounds = new Rectangle(P(662), P(8), P(44), P(24)) };
             show.CheckedChanged += (o, e) => { if (show.Checked == Settings.Hidden(Id)) Settings.Hide(Id, !show.Checked); };
             Controls.Add(show);
@@ -357,8 +370,20 @@ namespace LetThereBeLight
 
         int P(float v) => (int)Math.Round(v * s);
 
+        Stepper Limit(float x)
+        {
+            var step = new Stepper { By = 5, Px = P(13), Say = v => v + "%", Bounds = new Rectangle(P(x), P(4), P(130), P(32)) };
+            Controls.Add(step);
+            return step;
+        }
+
         public void Fill(Display d)
         {
+            var limits = Settings.Limits(Id);
+            low.Fill(limits.Low, 0, limits.High - Limits.Gap);
+            high.Fill(limits.High, limits.Low + Limits.Gap, 100);
+            low.AccessibleName = "Lowest level of " + Screens.NameOf(d);
+            high.AccessibleName = "Highest level of " + Screens.NameOf(d);
             kind = d.Internal ? Kind.Laptop : Kind.Monitor;
             own = d.Name;
             name.Fill(Screens.NameOf(d), "Name of " + own);
@@ -595,6 +620,13 @@ namespace LetThereBeLight
         }
     }
 
+    sealed class Spoken : Control.ControlAccessibleObject
+    {
+        readonly Func<string> value;
+        public Spoken(Control owner, Func<string> value) : base(owner) => this.value = value;
+        public override string Value => value();
+    }
+
     sealed class KeyField : Control
     {
         public int Px;
@@ -646,20 +678,15 @@ namespace LetThereBeLight
             D.T(e.Graphics, Shown, D.F("Segoe UI", Px), Enabled ? Skin.Text : D.Mix(Skin.Dim, Skin.Back, 0.45f), r, 0);
         }
 
-        protected override AccessibleObject CreateAccessibilityInstance() => new Spoken(this);
-
-        sealed class Spoken : ControlAccessibleObject
-        {
-            readonly KeyField field;
-            public Spoken(KeyField field) : base(field) => this.field = field;
-            public override string Value => field.Shown;
-        }
+        protected override AccessibleObject CreateAccessibilityInstance() => new Spoken(this, () => Shown);
     }
 
     sealed class Stepper : Control
     {
         public int Px;
-        public int Minutes;
+        public int Value, By = 30, Lowest, Highest = 1439;
+        public bool Around;
+        public Func<int, string> Say = v => v.ToString();
         public event Action<int> Moved;
 
         public Stepper()
@@ -670,28 +697,38 @@ namespace LetThereBeLight
             AccessibleRole = AccessibleRole.SpinButton;
         }
 
-        string Shown => DateTime.Today.AddMinutes(Minutes).ToShortTimeString();
+        public void Fill(int value, int lowest, int highest)
+        {
+            Value = value;
+            Lowest = lowest;
+            Highest = highest;
+            Invalidate();
+        }
 
         void Step(int by)
         {
-            Minutes = (Minutes + by + 1440) % 1440;
-            AccessibleDescription = Shown;
+            int span = Highest - Lowest + 1, next = Around ? (Value + by + span) % span : Math.Max(Lowest, Math.Min(Highest, Value + by));
+            if (next == Value) return;
+            Value = next;
+            AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
             Invalidate();
-            Moved?.Invoke(Minutes);
+            Moved?.Invoke(Value);
         }
+
+        protected override AccessibleObject CreateAccessibilityInstance() => new Spoken(this, () => Say(Value));
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             Focus();
-            Step(e.X < Width / 2 ? -30 : 30);
+            Step(e.X < Width / 2 ? -By : By);
         }
 
         protected override bool IsInputKey(Keys key) => key == Keys.Left || key == Keys.Right || base.IsInputKey(key);
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Left) Step(-30);
-            else if (e.KeyCode == Keys.Right) Step(30);
+            if (e.KeyCode == Keys.Left) Step(-By);
+            else if (e.KeyCode == Keys.Right) Step(By);
             else base.OnKeyDown(e);
         }
 
@@ -708,7 +745,7 @@ namespace LetThereBeLight
             var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
             D.Fill(g, r, 7, Skin.Field);
             D.Stroke(g, r, 7, Focused ? Skin.Dim : Skin.Line, 1.2f);
-            D.T(g, Shown, D.F("Segoe UI", Px), c, r, 0);
+            D.T(g, Say(Value), D.F("Segoe UI", Px), c, r, 0);
             float y = Height / 2f, a = Height * 0.13f;
             for (int side = -1; side <= 1; side += 2)
             {

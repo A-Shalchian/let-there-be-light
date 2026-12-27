@@ -79,6 +79,7 @@ namespace LetThereBeLight
                 Settings.Look = look;
                 Settings.Shortcuts = true;
                 Settings.Hide("m3", true);
+                Settings.SetLimits("m1", new Limits(15, 80));
                 Designs.Dress(look == "light");
                 foreach (float scale in new[] { 1f, 1.5f })
                     using (var engine = Fake(
@@ -407,6 +408,7 @@ namespace LetThereBeLight
             TestMissing(yes);
             TestNames(yes);
             TestHidden(yes);
+            TestLimits(yes);
             TestReport(yes);
             TestKeyboard(yes);
             Directory.Delete(Settings.Folder, true);
@@ -440,7 +442,7 @@ namespace LetThereBeLight
             queue.Put("a", 77);
             queue.Take(out string x, out int newest);
             check("only the newest value is sent", x == "a" ? newest : 77, 77);
-            var groups = new Action<Action<string, double, double>>[] { AddsUpWheelSteps, MakesPersianShortcut, StopsTheOldCopy, WaitsForLockedFile, RemovesEverything, KeepsLastValue, ReachesEveryScreen, KeepsSkippedScreen, KeepsLaptop, KeepsTrying, SurvivesBrokenScan, GivesUpOnRefusals, DropsDeadScreen, KeepsWriteOnlyScreen };
+            var groups = new Action<Action<string, double, double>>[] { AddsUpWheelSteps, MakesPersianShortcut, StopsTheOldCopy, WaitsForLockedFile, RemovesEverything, KeepsLastValue, ReachesEveryScreen, KeepsSkippedScreen, KeepsLaptop, KeepsTrying, SurvivesBrokenScan, GivesUpOnRefusals, DropsDeadScreen, KeepsWriteOnlyScreen, KeepsLimits };
             Task.WaitAll(groups.Select(g => Task.Factory.StartNew(() => g(check), TaskCreationOptions.LongRunning)).ToArray());
             return bad;
         }
@@ -786,6 +788,67 @@ namespace LetThereBeLight
             }
         }
 
+        static void KeepsLimits(Action<string, double, double> check)
+        {
+            foreach (uint max in new uint[] { 100, 255, 50, 1000 })
+            {
+                int same = 0, steady = 0, ends = 0, open = 0;
+                for (int v = 0; v <= 100; v++)
+                {
+                    if (Limits.None.ToRaw(v, max) == (uint)Math.Round(v * max / 100.0)) same++;
+                    var narrow = new Limits(20, 45);
+                    if (narrow.ToSlider(narrow.ToRaw(v, max), max, v) == v) steady++;
+                    double percent = narrow.ToRaw(v, max) * 100.0 / max;
+                    if (percent >= 19 && percent <= 46) ends++;
+                    uint raw = (uint)Math.Round(v * max / 100.0);
+                    if (Limits.None.ToSlider(raw, max, null) == (int)Math.Round(raw * 100.0 / max)) open++;
+                }
+                check("no limits writes the same levels as before, max " + max, same, 101);
+                check("no limits reads the same levels as before, max " + max, open, 101);
+                check("a narrow range never makes the slider jump, max " + max, steady, 101);
+                check("limits are never passed, max " + max, ends, 101);
+            }
+            using (var bench = new Bench("A", "LAPTOP"))
+            {
+                var hardware = bench.Hardware;
+                hardware.Max["A"] = 255;
+                hardware.Level["A"] = 255;
+                hardware.Panel["LAPTOP"] = 50;
+                bench.Engine.Limit("A", new Limits(20, 60), false);
+                bench.Start();
+                check("a level above the highest shows as 100", bench.Value("A"), 100);
+                check("loading limits changes no screen", hardware.Writes.Count, 0);
+                bench.Engine.Set("A", 0);
+                check("0 is the lowest level", bench.Wait(() => hardware.Level["A"] == 51) ? 51 : hardware.Level["A"], 51);
+                bench.Engine.Set("A", 100);
+                check("100 is the highest level", bench.Wait(() => hardware.Level["A"] == 153) ? 153 : hardware.Level["A"], 153);
+                bench.Engine.Limit("A", new Limits(20, 80), true);
+                check("a new limit moves the screen at once", bench.Wait(() => hardware.Level["A"] == 204) ? 204 : hardware.Level["A"], 204);
+                check("a new limit keeps the slider", bench.Value("A"), 100);
+                Thread.Sleep(450);
+                bench.Scan();
+                check("reading it back keeps the slider", bench.Value("A"), 100);
+                bench.Engine.Limit("LAPTOP", new Limits(40, 80), true);
+                check("the laptop screen has limits too", bench.Wait(() => hardware.Panel["LAPTOP"] == 60) ? 60 : hardware.Panel["LAPTOP"], 60);
+                Thread.Sleep(450);
+                bench.Scan();
+                check("the laptop slider stays too", bench.Value("LAPTOP"), 50);
+                hardware.Level["A"] = 102;
+                bench.Scan();
+                check("a level set on the monitor itself is converted", bench.Value("A"), 33);
+
+                int writes = hardware.Writes.Count;
+                bench.Engine.Limit("A", new Limits(0, 80), false);
+                Thread.Sleep(50);
+                check("a hidden screen does not move with its limit", hardware.Writes.Count, writes);
+                check("a hidden screen still gets the right slider", bench.Value("A"), 50);
+                hardware.Silent.Add("A");
+                Thread.Sleep(450);
+                bench.Scan();
+                check("a screen that stops answering keeps its slider with limits", bench.Value("A"), 50);
+            }
+        }
+
         static void GivesUpOnRefusals(Action<string, double, double> check)
         {
             string saved = Settings.Folder;
@@ -885,6 +948,7 @@ namespace LetThereBeLight
             int next;
             public readonly ConcurrentDictionary<string, uint> Level = new ConcurrentDictionary<string, uint>();
             public readonly ConcurrentDictionary<string, int> Panel = new ConcurrentDictionary<string, int>();
+            public readonly ConcurrentDictionary<string, uint> Max = new ConcurrentDictionary<string, uint>();
             public readonly HashSet<string> Silent = new HashSet<string>(), Shut = new HashSet<string>(), Unplugged = new HashSet<string>(), Broken = new HashSet<string>(), Refusing = new HashSet<string>();
             public volatile int Scans, WriteMs, Refused;
 
@@ -924,7 +988,7 @@ namespace LetThereBeLight
                 if (id != null && Broken.Contains(id)) throw new InvalidOperationException();
                 bool ok = id != null && id != "LAPTOP" && !Silent.Contains(id);
                 current = ok ? Level[id] : 0;
-                max = ok ? 100u : 0;
+                max = !ok ? 0 : Max.TryGetValue(id, out uint top) ? top : 100;
                 return ok;
             }
 
@@ -939,7 +1003,13 @@ namespace LetThereBeLight
                 return true;
             }
 
-            public override bool PutPanel(string id, int value) => false;
+            public override bool PutPanel(string id, int value)
+            {
+                if (!Panel.ContainsKey(id)) return false;
+                lock (writes) writes.Add(new KeyValuePair<string, int>(id, value));
+                Panel[id] = value;
+                return true;
+            }
         }
 
 
@@ -1166,6 +1236,48 @@ namespace LetThereBeLight
                 flyout.NudgeAll(5);
                 yes("hiding every screen is safe", flyout.Level == null && level("a") == 95 && Screens.Empty(true, new List<Display>(), true) == "Your screens are hidden in settings");
             }
+        }
+
+        static void TestLimits(Action<string, bool> yes)
+        {
+            string file = Path.Combine(Settings.Folder, "settings.ini");
+            Func<string, bool> stored = id => File.ReadAllText(file).Contains("limits " + id);
+            Settings.SetLimits("a", new Limits(20, 80));
+            Settings.Use(Settings.Folder);
+            yes("limits are saved", Settings.Limits("a").Low == 20 && Settings.Limits("a").High == 80 && Settings.LimitedScreens.Contains("a"));
+            Settings.SetLimits("a", Limits.None);
+            yes("no limits stores nothing", !stored("a") && !Settings.LimitedScreens.Any());
+            foreach (string bad in new[] { "", "x", "20", "80,20", "50,50", "-5,80", "20,101", "a,b", "20,80,3", "99999999999,5" })
+            {
+                var read = Limits.Load(bad);
+                yes("bad limits \"" + bad + "\" mean none", read.Low == 0 && read.High == 100);
+            }
+
+            using (var engine = Fake(Screen("a", "DELL", true, 40), Screen("b", "LG", false)))
+            using (var hotkeys = new Hotkeys())
+            using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 4000, 4000), 1))
+            {
+                window.Show();
+                window.Open(SettingsWindow.ScreensPage);
+                Func<string, Stepper> box = name => All(window).OfType<Stepper>().First(x => x.AccessibleName == name);
+                Action<Stepper, Keys> press = (at, key) => typeof(Stepper).GetMethod("OnKeyDown", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(at, new object[] { new KeyEventArgs(key) });
+                var low = box("Lowest level of DELL");
+                var high = box("Highest level of DELL");
+                press(low, Keys.Right);
+                press(high, Keys.Left);
+                yes("limits change with the keyboard", Settings.Limits("a").Low == 5 && Settings.Limits("a").High == 95);
+                yes("a screen reader hears the limit", low.AccessibilityObject.Value == "5%" && high.AccessibilityObject.Value == "95%");
+                for (int i = 0; i < 30; i++) press(low, Keys.Right);
+                yes("the lowest level stays below the highest", Settings.Limits("a").Low == 85 && Settings.Limits("a").High == 95);
+                press(high, Keys.Left);
+                yes("the highest level stays above the lowest", Settings.Limits("a").High == 95);
+                for (int i = 0; i < 30; i++) { press(low, Keys.Left); press(high, Keys.Right); }
+                yes("going back to 0 and 100 stores nothing", !stored("a"));
+                press(box("Lowest level of LG"), Keys.Right);
+                yes("a screen that does not answer can get limits", Settings.Limits("b").Low == 5);
+                window.Close();
+            }
+            Settings.SetLimits("b", Limits.None);
         }
 
         static void TestReport(Action<string, bool> yes)

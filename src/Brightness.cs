@@ -17,6 +17,37 @@ namespace LetThereBeLight
         public int Value;
         internal IntPtr Handle;
         internal uint Max;
+        internal uint Raw;
+    }
+
+    struct Limits
+    {
+        public const int Gap = 10;
+        public static readonly Limits None = new Limits(0, 100);
+        public readonly int Low, High;
+
+        public Limits(int low, int high) { Low = low; High = high; }
+
+        public bool Good => Low >= 0 && High <= 100 && High - Low >= Gap;
+        public bool Any => Low != 0 || High != 100;
+
+        public static Limits Load(string text)
+        {
+            var parts = text.Split(',');
+            if (parts.Length != 2 || !int.TryParse(parts[0], out int low) || !int.TryParse(parts[1], out int high)) return None;
+            var read = new Limits(low, high);
+            return read.Good ? read : None;
+        }
+
+        public uint ToRaw(int value, uint max) => (uint)Math.Round((Low + value * (High - Low) / 100.0) * max / 100.0);
+
+        // Several slider values can share one hardware step, so a slider that already fits stays where it is.
+        public int ToSlider(uint raw, uint max, int? now)
+        {
+            if (now != null && ToRaw(now.Value, max) == raw) return now.Value;
+            double percent = Math.Min(raw, max) * 100.0 / max;
+            return (int)Math.Round(Any ? Math.Max(0, Math.Min(100, (percent - Low) * 100 / (High - Low))) : percent);
+        }
     }
 
     sealed class WriteQueue
@@ -56,6 +87,7 @@ namespace LetThereBeLight
         readonly Dictionary<string, int> refused = new Dictionary<string, int>();
         readonly Dictionary<string, int> tries = new Dictionary<string, int>();
         readonly HashSet<string> dead = new HashSet<string>();
+        readonly Dictionary<string, Limits> limits = new Dictionary<string, Limits>();
         readonly Hardware hardware;
         internal int[] Retries = { 3000, 10000, 30000 };
         internal int Quiet = 5000;
@@ -110,6 +142,29 @@ namespace LetThereBeLight
             }
             signal.Set();
             return true;
+        }
+
+        public void Limit(string id, Limits to, bool move)
+        {
+            lock (gate)
+            {
+                limits[id] = to;
+                var d = displays.Find(x => x.Id == id);
+                if (d == null) return;
+                if (move && d.Ok) pending.Put(id, d.Value);
+                else if (d.Max > 0)
+                {
+                    d.Value = to.ToSlider(d.Raw, d.Max, null);
+                    if (known.TryGetValue(id, out var last)) last.Value = d.Value;
+                }
+                touched[id] = clock.ElapsedMilliseconds;
+            }
+            signal.Set();
+        }
+
+        Limits LimitsOf(string id)
+        {
+            lock (gate) return limits.TryGetValue(id, out var found) ? found : Limits.None;
         }
 
         public void Refresh(int delayMs = 0)
@@ -221,7 +276,7 @@ namespace LetThereBeLight
                 {
                     refused.Remove(id);
                     dead.Remove(id);
-                    if (known.TryGetValue(id, out var last)) last.Value = value;
+                    if (known.TryGetValue(id, out var last)) { last.Value = value; last.Raw = d.Raw; }
                     back = !d.Ok;
                     d.Ok = true;
                 }
@@ -236,9 +291,14 @@ namespace LetThereBeLight
             return true;
         }
 
-        bool Write(Display d, int value) => d.Internal
-            ? hardware.PutPanel(d.Id, value)
-            : d.Max > 0 && d.Handle != Hardware.None && hardware.Put(d.Handle, (uint)Math.Round(value * d.Max / 100.0));
+        bool Write(Display d, int value) => Send(d, LimitsOf(d.Id).ToRaw(value, d.Max));
+
+        bool Send(Display d, uint raw)
+        {
+            bool sent = d.Internal ? hardware.PutPanel(d.Id, (int)raw) : d.Max > 0 && d.Handle != Hardware.None && hardware.Put(d.Handle, raw);
+            if (sent) d.Raw = raw;
+            return sent;
+        }
 
         HashSet<string> Scan()
         {
@@ -278,18 +338,21 @@ namespace LetThereBeLight
                     bool panel = levels.TryGetValue(key, out int level);
                     d.Internal = panel || last?.Internal == true;
                     d.Name = d.Internal ? "Laptop" : names.TryGetValue(key, out string n) ? n : "Monitor";
-                    if (panel) { d.Value = level; d.Ok = true; }
+                    if (d.Internal) d.Max = 100;
+                    if (panel) { d.Raw = (uint)level; d.Ok = true; }
                     if (panel || (!d.Internal && Read(d)))
                     {
+                        d.Value = LimitsOf(key).ToSlider(d.Raw, d.Max, last?.Value);
                         dead.Remove(key);
-                        known[key] = new Display { Internal = d.Internal, Max = d.Max, Value = d.Value };
+                        lock (gate) known[key] = new Display { Internal = d.Internal, Max = d.Max, Value = d.Value, Raw = d.Raw };
                         continue;
                     }
                     missing.Add(key);
                     if (last == null) continue;
                     d.Max = last.Max;
                     d.Value = last.Value;
-                    bool spent = Spent(key), revived = !spent && dead.Contains(key) && Write(d, d.Value);
+                    d.Raw = last.Raw;
+                    bool spent = Spent(key), revived = !spent && dead.Contains(key) && Send(d, last.Raw);
                     lock (gate)
                     {
                         if (revived) { refused.Remove(key); dead.Remove(key); }
@@ -328,7 +391,7 @@ namespace LetThereBeLight
                 if (attempt > 0) Thread.Sleep(60);
                 if (!hardware.Get(d.Handle, out uint current, out uint max) || max == 0) continue;
                 d.Max = max;
-                d.Value = (int)Math.Round(Math.Min(current, max) * 100.0 / max);
+                d.Raw = Math.Min(current, max);
                 d.Ok = true;
                 return true;
             }
