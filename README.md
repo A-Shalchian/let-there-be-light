@@ -1,0 +1,26 @@
+# Let There Be Light
+
+A brightness slider for every screen on Windows, behind one sun icon next to the clock.
+
+![The Horizon theme](site/media/horizon-dark.webp)
+
+[Download the installer](https://github.com/A-Shalchian/let-there-be-light/releases/latest/download/LetThereBeLight-Setup.exe) or see the [website](https://lettherebelight-app.vercel.app).
+
+## What it does
+
+- Sets the brightness of laptop screens and external monitors. External monitors need DDC/CI, which is usually on in the monitor's own menu.
+- Click the sun to open the sliders, or scroll over it to change every screen.
+- Auto brightness fades between a day level and a night level at times you set. It goes by the clock, not by the light in the room.
+- Six themes, each dark or light, and 16 tray icons.
+
+The installer is about 140 KB. It is not code signed, so Windows may show a warning.
+
+## Build it
+
+You need Windows 11 and the .NET 9 SDK.
+
+```powershell
+.\build.ps1
+```
+
+The installer ends up in `dist`. `tests\ui.ps1` tests the app on your real screens and puts the brightness back afterwards.
