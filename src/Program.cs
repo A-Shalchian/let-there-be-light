@@ -54,6 +54,7 @@ namespace LetThereBeLight
         readonly Auto auto;
         readonly Flyout flyout;
         readonly Hotkeys hotkeys = new Hotkeys();
+        readonly BrightnessKeys keys;
         readonly LevelBar levelBar = new LevelBar();
         SettingsWindow window;
         readonly MouseProc hookProc;
@@ -67,6 +68,8 @@ namespace LetThereBeLight
             auto = new Auto(engine);
             flyout = new Flyout(engine, auto);
             var force = flyout.Handle;
+            keys = new BrightnessKeys(engine, auto, Ui);
+            keys.Moved += () => { flyout.Sync(); window?.ShowScreens(); Tip(); };
             hookProc = OnMouse;
             PaintIcon();
             icon.Text = "Let There Be Light";
@@ -79,7 +82,7 @@ namespace LetThereBeLight
             flyout.SettingsWanted += () => OpenSettings();
             flyout.HelpWanted += () => OpenSettings(SettingsWindow.ScreensPage);
             Settings.Changed += Restyle;
-            engine.Changed += () => Ui(() => { Screens.Searched(); auto.Tick(); flyout.Sync(true); window?.ShowScreens(); Tip(); });
+            engine.Changed += () => Ui(() => { Screens.Searched(); keys.Check(); auto.Tick(); flyout.Sync(true); window?.ShowScreens(); Tip(); });
             SystemEvents.DisplaySettingsChanged += OnDisplays;
             SystemEvents.PowerModeChanged += OnPower;
             SystemEvents.UserPreferenceChanged += OnPreference;
@@ -102,9 +105,15 @@ namespace LetThereBeLight
 
         void Remind() => engine.PutBack(Settings.PutBack && !Settings.Auto, Settings.HiddenScreens);
 
-        void OnDisplays(object s, EventArgs e) => engine.Search(1500);
+        void OnDisplays(object s, EventArgs e)
+        {
+            keys.Calm();
+            engine.Search(1500);
+        }
+
         void OnPower(object s, PowerModeChangedEventArgs e)
         {
+            keys.Calm();
             if (e.Mode == PowerModes.Suspend) engine.Slept();
             if (e.Mode == PowerModes.Resume) Ui(() => { auto.Forget(); engine.Woke(); });
         }
@@ -152,6 +161,7 @@ namespace LetThereBeLight
         void Restyle()
         {
             hotkeys.Apply();
+            keys.Check();
             Remind();
             flyout.Redress();
             PaintIcon();
@@ -241,6 +251,7 @@ namespace LetThereBeLight
             Settings.Changed -= Restyle;
             Settings.Flush();
             hotkeys.Dispose();
+            keys.Dispose();
             levelBar.Dispose();
             auto.Dispose();
             icon.Visible = false;

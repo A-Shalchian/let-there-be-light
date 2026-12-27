@@ -409,6 +409,8 @@ namespace LetThereBeLight
             TestNames(yes);
             TestHidden(yes);
             TestLimits(yes);
+            TestBrightnessKeys(yes);
+            TestPanelWatch(yes);
             TestReport(yes);
             TestKeyboard(yes);
             Directory.Delete(Settings.Folder, true);
@@ -1080,6 +1082,7 @@ namespace LetThereBeLight
             public readonly ConcurrentDictionary<string, uint> Max = new ConcurrentDictionary<string, uint>();
             public readonly HashSet<string> Silent = new HashSet<string>(), Shut = new HashSet<string>(), Unplugged = new HashSet<string>(), Broken = new HashSet<string>(), Refusing = new HashSet<string>();
             public volatile int Scans, WriteMs, Refused;
+            public Action<string, int> OnPanel;
 
             public FakeHardware(string[] ids)
             {
@@ -1137,6 +1140,7 @@ namespace LetThereBeLight
                 if (!Panel.ContainsKey(id)) return false;
                 lock (writes) writes.Add(new KeyValuePair<string, int>(id, value));
                 Panel[id] = value;
+                OnPanel?.Invoke(id, value);
                 return true;
             }
         }
@@ -1366,6 +1370,7 @@ namespace LetThereBeLight
                 flyout.Sync();
                 flyout.NudgeAll(5);
                 yes("hiding every screen is safe", flyout.Level == null && level("a") == 95 && Screens.Empty(true, new List<Display>(), true) == "Your screens are hidden in settings");
+                foreach (string id in new[] { "a", "b", "tv", "old" }) Settings.Hide(id, false);
             }
         }
 
@@ -1409,6 +1414,169 @@ namespace LetThereBeLight
                 window.Close();
             }
             Settings.SetLimits("b", Limits.None);
+        }
+
+        static void TestBrightnessKeys(Action<string, bool> yes)
+        {
+            Func<int, int> same = v => v;
+            Func<KeyFilter, long, int?> pass = (f, now) => f.Pass(now, same, out int by) ? by : (int?)null;
+            Func<int, KeyFilter> at = level => { var f = new KeyFilter(); f.Settle(level); return f; };
+
+            var filter = at(50);
+            yes("a key press shows at once", filter.Heard(60, 10000));
+            yes("a key press waits for a power message", pass(filter, 10100) == null && filter.Waiting);
+            yes("then the others follow by the same amount", pass(filter, 10300) == 10 && !filter.Waiting);
+            for (int i = 1; i <= 4; i++) filter.Heard(60 + i * 10, 11000 + i * 30);
+            yes("holding the key adds up to one change", pass(filter, 11500) == 40);
+            filter.Heard(90, 12000);
+            filter.Heard(100, 12050);
+            yes("down then up again adds up to nothing", pass(filter, 12500) == 0);
+
+            filter = at(50);
+            filter.Heard(80, 10000);
+            filter.Power(10200);
+            yes("a charger message after the change stops it", pass(filter, 10400) == null);
+            yes("a change after a charger message still shows", filter.Heard(40, 11000));
+            yes("a change after a charger message moves nothing", pass(filter, 11400) == null);
+            filter.Heard(45, 10200 + KeyFilter.Calm);
+            yes("keys work again after that from the new level", pass(filter, 14000) == 5);
+
+            filter = at(50);
+            filter.Display(false, 10000);
+            yes("dimming before the screen turns off is not shown", !filter.Heard(15, 20000));
+            yes("dimming moves nothing", pass(filter, 21000) == null);
+            filter.Display(true, 30000);
+            filter.Heard(50, 30100);
+            yes("the end of dimming moves nothing", pass(filter, 31000) == null);
+            filter.Heard(60, 40000);
+            yes("keys work again after dimming", pass(filter, 41000) == 10);
+
+            filter = at(50);
+            filter.Wrote(80, 10000);
+            yes("the level this app set is no key press", !filter.Heard(80, 10100) && pass(filter, 10500) == null);
+            filter.Wrote(20, 12000);
+            filter.Heard(60, 12050);
+            filter.Heard(40, 12100);
+            filter.Heard(22, 12150);
+            yes("steps on the way to it are no key press", pass(filter, 12600) == null);
+            filter.Heard(32, 14000);
+            yes("a key press later counts from there", pass(filter, 14500) == 10);
+            filter.Wrote(80, 20000);
+            filter.Heard(90, 23000);
+            yes("a key press counts from the level this app set without an echo", pass(filter, 23300) == 10);
+            filter.Heard(95, 30000);
+            filter.Wrote(40, 30100);
+            filter.Heard(50, 32000);
+            yes("a write between two key presses is left out", pass(filter, 32300) == 15);
+
+            var screens = new[] { Screen("p", "Laptop", true, 50, true), Screen("a", "DELL", true, 40), Screen("b", "LG", true, 95), Screen("tv", "TV", true, 20), Screen("old", "OLD", false) };
+            screens[0].Raw = 50;
+            using (var engine = Fake(screens))
+            using (var auto = new Auto(engine))
+            using (var keys = new BrightnessKeys(engine, auto, a => a()))
+            {
+                Func<string, int> level = id => engine.Snapshot().First(d => d.Id == id).Value;
+                int moved = 0;
+                keys.Moved += () => moved++;
+                Settings.Hide("tv", true);
+                yes("the switch starts on", Settings.BrightnessKeys && keys.Find());
+                keys.Hear("p", 60, 10000);
+                yes("the laptop level is new at once", level("p") == 60 && moved == 1 && level("a") == 40);
+                keys.Pass(10300);
+                yes("every other screen follows", level("a") == 50 && level("b") == 100 && level("tv") == 20 && level("p") == 60);
+                keys.Hear("someone else", 5, 10400);
+                yes("other panels are ignored", level("p") == 60);
+
+                Settings.Hide("p", true);
+                keys.Hear("p", 50, 11000);
+                keys.Pass(11300);
+                yes("keys of a hidden laptop screen still move the others", level("a") == 40 && level("b") == 90);
+                Settings.Hide("p", false);
+
+                foreach (string id in new[] { "p", "a", "b" }) Settings.SetLevels(id, 60, 60);
+                Settings.Auto = true;
+                keys.Hear("p", 80, 12000);
+                keys.Pass(12300);
+                Func<string, bool> learned = id => Settings.Levels(id, out int day, out int night) && (day != 60 || night != 60);
+                yes("auto brightness learns from the keys", learned("p") && learned("a") && learned("b"));
+                Settings.Auto = false;
+                foreach (string id in new[] { "p", "a", "b" }) Settings.SetLevels(id, 60, 60);
+                Settings.Auto = true;
+                keys.Power(13000);
+                keys.Hear("p", 30, 13100);
+                keys.Pass(13500);
+                yes("the charger shows on the laptop only", level("p") == 30 && level("a") == 70);
+                yes("auto brightness learns nothing from the charger", !learned("p") && !learned("a"));
+                Settings.Auto = false;
+
+                engine.Limit("p", new Limits(0, 50), false);
+                keys.Find();
+                keys.Hear("p", 35, 20000);
+                keys.Pass(20300);
+                yes("with limits the others move as far as the laptop slider", level("p") == 70 && level("a") == 80);
+
+                Settings.BrightnessKeys = false;
+                yes("the switch turns it off", !keys.Find());
+                keys.Hear("p", 10, 30000);
+                keys.Pass(30300);
+                yes("nothing follows while it is off", level("a") == 80);
+                Settings.BrightnessKeys = true;
+            }
+            using (var engine = Fake(Screen("a", "DELL", true, 40), Screen("p", "Laptop", false, 0, true)))
+            using (var auto = new Auto(engine))
+            using (var keys = new BrightnessKeys(engine, auto, a => a()))
+                yes("no laptop screen means no watcher", !keys.Find());
+
+            using (var bench = new Bench("A", "LAPTOP"))
+            using (var auto = new Auto(bench.Engine))
+            using (var keys = new BrightnessKeys(bench.Engine, auto, a => a()))
+            {
+                var hardware = bench.Hardware;
+                hardware.Panel["LAPTOP"] = 50;
+                bench.Start();
+                keys.Find();
+                hardware.OnPanel = (id, value) => keys.Hear(id, value, 0);
+                bench.Engine.Set("LAPTOP", 90);
+                bench.Wait(() => hardware.Panel["LAPTOP"] == 90);
+                Thread.Sleep(50);
+                keys.Pass(100000);
+                Thread.Sleep(50);
+                yes("this app moving the laptop screen moves nothing else", hardware.Level["A"] == 70 && bench.Value("A") == 70);
+                hardware.WriteMs = 60;
+                for (int i = 1; i <= 20; i++) { keys.Hear("LAPTOP", 90 - i * 3, 200000 + i * 30); keys.Pass(200000 + i * 30); Thread.Sleep(10); }
+                keys.Pass(300000);
+                yes("a slow monitor ends on the newest value", bench.Wait(() => hardware.Level["A"] == 10));
+                int sent = hardware.Writes.Count(w => w.Key == "A");
+                yes("a slow monitor skips the values in between", sent < 10 && bench.Value("LAPTOP") == 30);
+                yes("following the keys never writes to the laptop screen", hardware.Writes.Count(w => w.Key == "LAPTOP") == 1);
+            }
+            Settings.Hide("tv", false);
+        }
+
+        static void TestPanelWatch(Action<string, bool> yes)
+        {
+            Func<Func<bool>, bool> wait = ready =>
+            {
+                for (var watch = Stopwatch.StartNew(); !ready(); Thread.Sleep(10)) if (watch.ElapsedMilliseconds > 8000) return false;
+                return true;
+            };
+            var bad = new PanelWatch { Query = "SELECT * FROM NoSuchThing" };
+            int told = 0;
+            bad.Power += () => Interlocked.Increment(ref told);
+            bad.Want(true);
+            yes("a watcher that fails gives up quietly", wait(() => told > 0) && wait(() => !bad.Running));
+            bad.Want(false);
+
+            var good = new PanelWatch();
+            bool? on = null;
+            good.Display += state => on = state;
+            var slow = Stopwatch.StartNew();
+            good.Want(true);
+            yes("starting the watcher does not hold up the window", slow.ElapsedMilliseconds < 100);
+            yes("windows says if the screen is on", wait(() => on != null));
+            lock (typeof(PanelWatch).GetField("turn", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(good)) Console.WriteLine("watcher runs on this PC: " + good.Running);
+            good.Want(false);
+            yes("the watcher stops", wait(() => !good.Running));
         }
 
         static void TestReport(Action<string, bool> yes)

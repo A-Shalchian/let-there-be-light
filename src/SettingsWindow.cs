@@ -147,7 +147,8 @@ namespace LetThereBeLight
             }
             ShowTrouble();
 
-            Option("Put levels back after sleep", "For monitors that forget their level after sleep or a cable change. Auto brightness does this by itself.", 250, Settings.PutBack, v => Settings.PutBack = v);
+            Option("Brightness keys move every screen", "The brightness keys on a laptop change your monitors by the same amount.", 250, Settings.BrightnessKeys, v => Settings.BrightnessKeys = v);
+            Option("Put levels back after sleep", "For monitors that forget their level after sleep or a cable change. Auto brightness does this by itself.", 314, Settings.PutBack, v => Settings.PutBack = v);
         }
 
         void Option(string title, string note, float y, bool on, Action<bool> set)

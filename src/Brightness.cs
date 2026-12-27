@@ -105,6 +105,7 @@ namespace LetThereBeLight
 
         public event Action Changed;
         public event Action<string> WriteFailed;
+        public event Action<string, int> PanelWritten;
 
         public Engine(Hardware hardware = null)
         {
@@ -175,6 +176,36 @@ namespace LetThereBeLight
                 leave = hidden;
             }
         }
+
+        public void Panel(out string id, out int level)
+        {
+            lock (gate)
+            {
+                var d = displays.Find(x => x.Internal && x.Ok);
+                id = d?.Id;
+                level = d == null ? 0 : (int)d.Raw;
+            }
+        }
+
+        public bool Heard(string id, int level)
+        {
+            lock (gate)
+            {
+                var d = displays.Find(x => x.Id == id && x.Internal && x.Ok);
+                if (d == null || pending.Holds(id)) return false;
+                d.Raw = (uint)level;
+                d.Value = LimitsOf(id).ToSlider(d.Raw, 100, d.Value);
+                if (known.TryGetValue(id, out var last))
+                {
+                    last.Raw = d.Raw;
+                    last.Value = d.Value;
+                }
+                touched[id] = clock.ElapsedMilliseconds;
+                return true;
+            }
+        }
+
+        public int SliderOf(string id, int level) => LimitsOf(id).ToSlider((uint)level, 100, null);
 
         Limits LimitsOf(string id)
         {
@@ -333,8 +364,17 @@ namespace LetThereBeLight
 
         bool Send(Display d, uint raw)
         {
-            bool sent = d.Internal ? hardware.PutPanel(d.Id, (int)raw) : d.Max > 0 && d.Handle != Hardware.None && hardware.Put(d.Handle, raw);
+            bool sent = d.Internal ? SendPanel(d.Id, (int)raw) : d.Max > 0 && d.Handle != Hardware.None && hardware.Put(d.Handle, raw);
             if (sent) d.Raw = raw;
+            return sent;
+        }
+
+        // Told twice, because the call can take longer than the time in which an echo is expected.
+        bool SendPanel(string id, int level)
+        {
+            PanelWritten?.Invoke(id, level);
+            bool sent = hardware.PutPanel(id, level);
+            PanelWritten?.Invoke(id, level);
             return sent;
         }
 
@@ -433,7 +473,11 @@ namespace LetThereBeLight
                 {
                     var before = displays.Find(x => x.Id == d.Id);
                     bool userMoved = touched.TryGetValue(d.Id, out long at) && at >= started - 400;
-                    if (before != null && (userMoved || pending.Holds(d.Id))) d.Value = before.Value;
+                    if (before != null && (userMoved || pending.Holds(d.Id)))
+                    {
+                        d.Value = before.Value;
+                        d.Raw = before.Raw;
+                    }
                 }
                 displays = found;
             }
@@ -499,7 +543,7 @@ namespace LetThereBeLight
             catch (COMException) { return false; }
         }
 
-        static string Clean(object instance)
+        internal static string Clean(object instance)
         {
             string s = ((string)instance).ToUpperInvariant();
             int cut = s.LastIndexOf('_');

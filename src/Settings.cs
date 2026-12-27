@@ -91,6 +91,7 @@ namespace LetThereBeLight
         public static Hotkey Shortcut(int which) => Hotkey.Load(Get(which == 0 ? "brighter" : "dimmer", ""), Hotkeys.Suggested[which]);
         public static void SetShortcut(int which, Hotkey keys) => Choose(which == 0 ? "brighter" : "dimmer", keys.Save());
 
+        public static bool BrightnessKeys { get => Get("keys", "1") == "1"; set => Choose("keys", value ? "1" : "0"); }
         public static bool PutBack { get => Get("putback", "1") == "1"; set => Choose("putback", value ? "1" : "0"); }
 
         static int Minutes(string key, int fallback) => int.TryParse(Get(key, ""), out int v) && v >= 0 && v < 1440 ? v : fallback;
