@@ -52,8 +52,9 @@ namespace LetThereBeLight
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly Timer delayed;
         List<Display> displays = new List<Display>();
-        readonly Dictionary<string, ManagementObject> panels = new Dictionary<string, ManagementObject>();
-        static readonly int[] retries = { 3000, 10000, 30000 };
+        readonly Hardware hardware;
+        internal int[] Retries = { 3000, 10000, 30000 };
+        internal int Quiet = 5000;
         int failures;
         long quietUntil;
         volatile bool stop;
@@ -63,8 +64,9 @@ namespace LetThereBeLight
         public event Action Changed;
         public event Action<string> WriteFailed;
 
-        public Engine()
+        public Engine(Hardware hardware = null)
         {
+            this.hardware = hardware ?? new Hardware();
             delayed = new Timer(_ => { wantRefresh = true; signal.Set(); }, null, Timeout.Infinite, Timeout.Infinite);
         }
 
@@ -103,7 +105,7 @@ namespace LetThereBeLight
 
         public void Woke()
         {
-            Interlocked.Exchange(ref quietUntil, clock.ElapsedMilliseconds + 5000);
+            Interlocked.Exchange(ref quietUntil, clock.ElapsedMilliseconds + Quiet);
             failures = 0;
             Refresh();
         }
@@ -131,7 +133,7 @@ namespace LetThereBeLight
                     bool complete = false;
                     try { complete = Scan(); } catch (Exception e) { Debug.WriteLine(e); }
                     if (complete) failures = 0;
-                    else if (failures < retries.Length) Refresh(retries[failures++]);
+                    else if (failures < Retries.Length) Refresh(Retries[failures++]);
                     Changed?.Invoke();
                 }
                 try { while (!stop && WriteNext()) { } }
@@ -163,40 +165,30 @@ namespace LetThereBeLight
             return true;
         }
 
-        bool Write(Display d, int value)
-        {
-            if (!d.Internal) return d.Max > 0 && Native.SetVCPFeature(d.Handle, 0x10, (uint)Math.Round(value * d.Max / 100.0));
-            if (!panels.TryGetValue(d.Id, out var panel)) return false;
-            try
-            {
-                panel.InvokeMethod("WmiSetBrightness", new object[] { 0u, (byte)value });
-                return true;
-            }
-            catch (ManagementException) { return false; }
-            catch (COMException) { return false; }
-        }
+        bool Write(Display d, int value) => d.Internal
+            ? hardware.PutPanel(d.Id, value)
+            : d.Max > 0 && hardware.Put(d.Handle, (uint)Math.Round(value * d.Max / 100.0));
 
         bool Scan()
         {
             long started = clock.ElapsedMilliseconds;
-            var names = Names();
-            var levels = Panels();
+            var names = hardware.Names();
+            var levels = hardware.Panels();
             var found = new List<Display>();
             List<Display> old;
             lock (gate) old = displays;
             Release(old);
             bool complete = true;
 
-            foreach (var h in Native.Monitors())
+            foreach (var h in hardware.Monitors())
             {
-                var keys = Native.Keys(h);
-                if (!Native.GetNumberOfPhysicalMonitorsFromHMONITOR(h, out uint count) || count == 0) continue;
-                var physical = new Native.PhysicalMonitor[count];
-                if (!Native.GetPhysicalMonitorsFromHMONITOR(h, count, physical)) continue;
-                for (int i = 0; i < physical.Length; i++)
+                var keys = hardware.Keys(h);
+                var handles = hardware.Open(h);
+                if (handles == null) continue;
+                for (int i = 0; i < handles.Length; i++)
                 {
                     string key = i < keys.Count ? keys[i] : h + ":" + i;
-                    var d = new Display { Id = key, Handle = physical[i].Handle };
+                    var d = new Display { Id = key, Handle = handles[i] };
                     if (levels.TryGetValue(key, out int level))
                     {
                         d.Internal = true;
@@ -239,12 +231,12 @@ namespace LetThereBeLight
             return complete;
         }
 
-        static bool Read(Display d)
+        bool Read(Display d)
         {
             for (int attempt = 0; attempt < 4; attempt++)
             {
                 if (attempt > 0) Thread.Sleep(60);
-                if (!Native.GetVCPFeatureAndVCPFeatureReply(d.Handle, 0x10, IntPtr.Zero, out uint current, out uint max) || max == 0) continue;
+                if (!hardware.Get(d.Handle, out uint current, out uint max) || max == 0) continue;
                 d.Max = max;
                 d.Value = (int)Math.Round(Math.Min(current, max) * 100.0 / max);
                 d.Ok = true;
@@ -253,10 +245,46 @@ namespace LetThereBeLight
             return false;
         }
 
-        static void Release(List<Display> list)
+        void Release(List<Display> list)
         {
             foreach (var d in list)
-                if (d.Handle != IntPtr.Zero) Native.DestroyPhysicalMonitor(d.Handle);
+                if (d.Handle != IntPtr.Zero) hardware.Close(d.Handle);
+        }
+
+        public void Dispose()
+        {
+            stop = true;
+            signal.Set();
+        }
+    }
+
+    class Hardware
+    {
+        readonly Dictionary<string, ManagementObject> panels = new Dictionary<string, ManagementObject>();
+
+        public virtual List<IntPtr> Monitors() => Native.Monitors();
+        public virtual List<string> Keys(IntPtr monitor) => Native.Keys(monitor);
+        public virtual bool Get(IntPtr handle, out uint current, out uint max) => Native.GetVCPFeatureAndVCPFeatureReply(handle, 0x10, IntPtr.Zero, out current, out max);
+        public virtual bool Put(IntPtr handle, uint value) => Native.SetVCPFeature(handle, 0x10, value);
+        public virtual void Close(IntPtr handle) => Native.DestroyPhysicalMonitor(handle);
+
+        public virtual IntPtr[] Open(IntPtr monitor)
+        {
+            if (!Native.GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, out uint count) || count == 0) return null;
+            var physical = new Native.PhysicalMonitor[count];
+            return Native.GetPhysicalMonitorsFromHMONITOR(monitor, count, physical) ? physical.Select(p => p.Handle).ToArray() : null;
+        }
+
+        public virtual bool PutPanel(string id, int value)
+        {
+            if (!panels.TryGetValue(id, out var panel)) return false;
+            try
+            {
+                panel.InvokeMethod("WmiSetBrightness", new object[] { 0u, (byte)value });
+                return true;
+            }
+            catch (ManagementException) { return false; }
+            catch (COMException) { return false; }
         }
 
         static string Clean(object instance)
@@ -269,7 +297,7 @@ namespace LetThereBeLight
         static string Decode(object raw) =>
             raw is ushort[] a ? new string(a.TakeWhile(c => c != 0).Select(c => (char)c).ToArray()).Trim() : "";
 
-        static Dictionary<string, string> Names()
+        public virtual Dictionary<string, string> Names()
         {
             var map = new Dictionary<string, string>();
             Query("SELECT InstanceName, UserFriendlyName, ManufacturerName FROM WmiMonitorID", o =>
@@ -282,7 +310,7 @@ namespace LetThereBeLight
             return map;
         }
 
-        Dictionary<string, int> Panels()
+        public virtual Dictionary<string, int> Panels()
         {
             var map = new Dictionary<string, int>();
             Query("SELECT InstanceName, CurrentBrightness FROM WmiMonitorBrightness WHERE Active = TRUE",
@@ -306,12 +334,6 @@ namespace LetThereBeLight
             catch (ManagementException) { }
             catch (COMException) { }
             catch (UnauthorizedAccessException) { }
-        }
-
-        public void Dispose()
-        {
-            stop = true;
-            signal.Set();
         }
     }
 

@@ -14,8 +14,8 @@ function Invoke-Csc($arguments) {
 }
 
 $draw = 'src\Draw.cs', 'src\Logos.cs'
-$core = $draw + 'src\Designs.cs', 'src\Brightness.cs', 'src\Settings.cs', 'src\Auto.cs'
-$app = $core + 'src\Running.cs', 'src\Program.cs', 'src\Flyout.cs', 'src\SettingsWindow.cs'
+$core = $draw + 'src\Designs.cs', 'src\Brightness.cs', 'src\Settings.cs', 'src\Auto.cs', 'src\Running.cs', 'src\Flyout.cs'
+$app = $core + 'src\Program.cs', 'src\SettingsWindow.cs'
 & dotnet exec $csc @($common -replace '-target:winexe', '-target:exe') '-nowarn:0649' '-out:build\dev.exe' $core 'tools\Dev.cs'
 if ($LASTEXITCODE -ne 0) { throw 'Compile failed' }
 & build\dev.exe icon build\app.ico 'Dimmer'

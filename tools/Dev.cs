@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -7,6 +8,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 
 namespace LetThereBeLight
@@ -275,7 +277,183 @@ namespace LetThereBeLight
             queue.Put("a", 77);
             queue.Take(out string x, out int newest);
             check("only the newest value is sent", x == "a" ? newest : 77, 77);
+            AddsUpWheelSteps(check);
+            MakesPersianShortcut(check);
+            KeepsLastValue(check);
+            ReachesEveryScreen(check);
             return bad;
+        }
+
+        static void AddsUpWheelSteps(Action<string, double, double> check)
+        {
+            int total = 0;
+            Func<int, int, int> scroll = (delta, times) => Enumerable.Range(0, times).Sum(_ => Flyout.Notches(ref total, delta));
+            check("seven small steps up do nothing yet", scroll(15, 7), 0);
+            check("the eighth small step up is one notch", scroll(15, 1), 1);
+            check("seven small steps down do nothing yet", scroll(-15, 7), 0);
+            check("the eighth small step down is one notch", scroll(-15, 1), -1);
+            check("one mouse wheel click is one notch", scroll(120, 1), 1);
+            check("a fast wheel sends several notches at once", scroll(-360, 1), -3);
+            scroll(100, 1);
+            check("turning around starts over", scroll(-100, 1), 0);
+        }
+
+        static void MakesPersianShortcut(Action<string, double, double> check)
+        {
+            WithPersianFolder(folder =>
+            {
+                string target = Path.Combine(folder, "app.exe"), link = Path.Combine(folder, "app.lnk");
+                File.WriteAllText(target, "");
+                check("shortcut in a persian folder is made", Shortcut.Create(link, target, folder) ? 1 : 0, 1);
+                check("shortcut points at the persian folder", File.Exists(link) && Holds(File.ReadAllBytes(link), Path.GetFileName(folder)) ? 1 : 0, 1);
+            });
+        }
+
+        static void WithPersianFolder(Action<string> use)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "\u0631\u0648\u0634\u0646\u0627\u06cc\u06cc " + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try { use(folder); }
+            finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+        }
+
+        static bool Holds(byte[] data, string text)
+        {
+            var find = Encoding.Unicode.GetBytes(text);
+            return Enumerable.Range(0, data.Length - find.Length + 1).Any(i => !find.Where((b, k) => data[i + k] != b).Any());
+        }
+
+        static void KeepsLastValue(Action<string, double, double> check)
+        {
+            using (var bench = new Bench("A"))
+            {
+                bench.Start();
+                bench.Hardware.Silent.Add("A");
+                bench.Scan();
+                check("failed read keeps the last value", bench.Value("A"), 70);
+                bench.Engine.Set("A", 40);
+                check("write after a failed read is right", bench.Wait(() => bench.Hardware.Level["A"] == 40) ? 40 : -1, 40);
+                check("zero is never written", bench.Hardware.Writes.Count(w => w.Value == 0), 0);
+            }
+            using (var bench = new Bench("A"))
+            {
+                bench.Hardware.Silent.Add("A");
+                bench.Start();
+                bench.Engine.Set("A", 40);
+                Thread.Sleep(50);
+                check("a screen that never answered gets no writes", bench.Hardware.Writes.Count, 0);
+            }
+        }
+
+        static void ReachesEveryScreen(Action<string, double, double> check)
+        {
+            using (var bench = new Bench("A", "B"))
+            {
+                bench.Start();
+                bench.Hardware.WriteMs = 10;
+                for (int i = 1; i <= 100; i++)
+                {
+                    bench.Engine.Set("A", i % 100);
+                    bench.Engine.Set("B", i % 100);
+                    Thread.Sleep(2);
+                }
+                var writes = bench.Hardware.Writes;
+                int a = writes.Count(w => w.Key == "A"), b = writes.Count(w => w.Key == "B");
+                check("dragging all moves both screens together", a > 3 && Math.Min(a, b) * 2 > Math.Max(a, b) ? 1 : 0, 1);
+                bench.Engine.Set("A", 33);
+                bench.Engine.Set("B", 33);
+                check("both screens end on the last value", bench.Wait(() => bench.Hardware.Level["A"] == 33 && bench.Hardware.Level["B"] == 33) ? 33 : -1, 33);
+            }
+        }
+
+        sealed class Bench : IDisposable
+        {
+            public readonly FakeHardware Hardware;
+            public readonly Engine Engine;
+            readonly AutoResetEvent done = new AutoResetEvent(false);
+
+            public Bench(params string[] monitors)
+            {
+                Hardware = new FakeHardware(monitors);
+                Engine = new Engine(Hardware) { Retries = new[] { 100, 100, 100 }, Quiet = 100 };
+                Engine.Changed += () => done.Set();
+            }
+
+            public void Start() { Engine.Start(); done.WaitOne(3000); }
+            public void Scan() { done.Reset(); Engine.Refresh(); done.WaitOne(3000); }
+            public int Value(string id) => Engine.Snapshot().Find(d => d.Id == id && d.Ok)?.Value ?? -1;
+            public void Dispose() => Engine.Dispose();
+
+            public bool Wait(Func<bool> ready, int ms = 3000)
+            {
+                var watch = Stopwatch.StartNew();
+                while (!ready()) { if (watch.ElapsedMilliseconds > ms) return false; Thread.Sleep(5); }
+                return true;
+            }
+        }
+
+        sealed class FakeHardware : Hardware
+        {
+            readonly string[] ids;
+            readonly Dictionary<IntPtr, string> live = new Dictionary<IntPtr, string>();
+            readonly List<KeyValuePair<string, int>> writes = new List<KeyValuePair<string, int>>();
+            int next;
+            public readonly ConcurrentDictionary<string, uint> Level = new ConcurrentDictionary<string, uint>();
+            public readonly ConcurrentDictionary<string, int> Panel = new ConcurrentDictionary<string, int>();
+            public readonly HashSet<string> Silent = new HashSet<string>(), Shut = new HashSet<string>(), Unplugged = new HashSet<string>(), Broken = new HashSet<string>();
+            public volatile int Scans, WriteMs;
+
+            public FakeHardware(string[] ids)
+            {
+                this.ids = ids;
+                foreach (var id in ids) Level[id] = 70;
+            }
+
+            public int Live { get { lock (live) return live.Count; } }
+            public List<KeyValuePair<string, int>> Writes { get { lock (writes) return writes.ToList(); } }
+
+            string Id(IntPtr handle) { lock (live) return live.TryGetValue(handle, out string id) ? id : null; }
+
+            public override List<IntPtr> Monitors()
+            {
+                Scans++;
+                return Enumerable.Range(0, ids.Length).Where(i => !Unplugged.Contains(ids[i])).Select(i => new IntPtr(i + 1)).ToList();
+            }
+
+            public override List<string> Keys(IntPtr monitor) => new List<string> { ids[(int)monitor - 1] };
+            public override Dictionary<string, string> Names() => ids.ToDictionary(id => id, id => "Screen " + id);
+            public override Dictionary<string, int> Panels() => Panel.ToDictionary(p => p.Key, p => p.Value);
+            public override void Close(IntPtr handle) { lock (live) live.Remove(handle); }
+
+            public override IntPtr[] Open(IntPtr monitor)
+            {
+                string id = ids[(int)monitor - 1];
+                if (Shut.Contains(id)) return null;
+                lock (live) live[new IntPtr(next)] = id;
+                return new[] { new IntPtr(next++) };
+            }
+
+            public override bool Get(IntPtr handle, out uint current, out uint max)
+            {
+                string id = Id(handle);
+                if (id != null && Broken.Contains(id)) throw new InvalidOperationException();
+                bool ok = id != null && id != "LAPTOP" && !Silent.Contains(id);
+                current = ok ? Level[id] : 0;
+                max = ok ? 100u : 0;
+                return ok;
+            }
+
+            public override bool Put(IntPtr handle, uint value)
+            {
+                string id = Id(handle);
+                if (id == null) return false;
+                Thread.Sleep(WriteMs);
+                lock (writes) writes.Add(new KeyValuePair<string, int>(id, (int)value));
+                Level[id] = value;
+                return true;
+            }
+
+            public override bool PutPanel(string id, int value) => false;
         }
 
         static int SelfTest()
