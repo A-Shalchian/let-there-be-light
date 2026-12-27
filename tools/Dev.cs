@@ -32,6 +32,7 @@ namespace LetThereBeLight
                 case "web": Web(args[1]); return 0;
                 case "demo": Demo(int.Parse(args[1]), int.Parse(args[2])); return 0;
                 case "windows": WindowSheet(args[1]); return 0;
+                case "levelbar": BarSheet(args[1]); return 0;
                 case "selftest": return SelfTest();
                 case "autotest": return AutoTest();
                 case "helper": return Helper(args[1] == "stubborn");
@@ -73,11 +74,17 @@ namespace LetThereBeLight
             foreach (string look in new[] { "dark", "light" })
             {
                 Settings.Look = look;
+                Settings.Shortcuts = true;
                 Designs.Dress(look == "light");
                 foreach (float scale in new[] { 1f, 1.5f })
                     using (var engine = new Engine())
-                    using (var window = new SettingsWindow(engine, new Rectangle(0, 0, 4000, 4000), scale))
+                    using (var other = new Hotkeys())
+                    using (var hotkeys = new Hotkeys())
+                    using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 4000, 4000), scale))
                     {
+                        other.Apply();
+                        Settings.SetShortcut(1, new Hotkey(Hotkey.Ctrl | Hotkey.Alt, Keys.F9));
+                        hotkeys.Apply();
                         window.Show();
                         for (int page = 0; page < SettingsWindow.Tabs.Length; page++)
                         {
@@ -86,6 +93,35 @@ namespace LetThereBeLight
                         }
                         window.Close();
                     }
+            }
+            Directory.Delete(Settings.Folder, true);
+        }
+
+        static void BarSheet(string path)
+        {
+            Hide();
+            using (var sheet = new Bitmap(1180, 420))
+            using (var g = Graphics.FromImage(sheet))
+            {
+                D.Grad(g, new RectangleF(0, 0, 1180, 420), 0, D.C(0x20304A), D.C(0xDDE6F2));
+                for (int row = 0; row < 2; row++)
+                {
+                    Settings.Look = row == 0 ? "dark" : "light";
+                    int x = 20, y = 20;
+                    foreach (int? level in new int?[] { 0, 5, 64, 100, null })
+                    {
+                        float scale = level == 64 || level == 100 ? 1.5f : 1;
+                        var size = LevelBar.SizeAt(scale);
+                        using (var bar = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb))
+                        {
+                            LevelBar.Paint(bar, level, scale);
+                            if (x + size.Width > 1180) { x = 20; y += 90; }
+                            g.DrawImageUnscaled(bar, x, y + row * 200);
+                        }
+                        x += size.Width + 20;
+                    }
+                }
+                sheet.Save(path, ImageFormat.Png);
             }
             Directory.Delete(Settings.Folder, true);
         }
@@ -300,6 +336,11 @@ namespace LetThereBeLight
                 if (!ok) Interlocked.Increment(ref bad);
                 Console.WriteLine((ok ? "PASS " : "FAIL ") + what + " got " + got.ToString("0.##") + " want " + want.ToString("0.##"));
             };
+            Action<string, bool> yes = (what, got) => check(what, got ? 1 : 0, 1);
+            Hide();
+            TestShortcuts(yes);
+            TestLevelBar(yes);
+            Directory.Delete(Settings.Folder, true);
             const int day = 420, night = 1140;
             check("noon", Auto.Daylight(720, day, night), 1);
             check("3 am", Auto.Daylight(180, day, night), 0);
@@ -831,6 +872,110 @@ namespace LetThereBeLight
 
             public override bool PutPanel(string id, int value) => false;
         }
+
+
+        static void TestShortcuts(Action<string, bool> yes)
+        {
+            var fallback = Hotkeys.Suggested[0];
+            var odd = new Hotkey(Hotkey.Ctrl | Hotkey.Alt | Hotkey.Shift, Keys.F23);
+            var odder = new Hotkey(Hotkey.Ctrl | Hotkey.Alt | Hotkey.Shift, Keys.F22);
+            yes("keys survive saving", Hotkey.Load(odd.Save(), fallback).Equals(odd));
+            foreach (string bad in new[] { "", "x", "3", "0,33", "4,33", "3,17", "16,33", "-1,33", "3,9999", "3,33,1", "3,x" })
+                yes("bad saved keys '" + bad + "' use the suggested ones", Hotkey.Load(bad, fallback).Equals(fallback));
+            yes("suggested keys are allowed", Hotkeys.Suggested.All(k => k.Good));
+            yes("a key needs ctrl, alt or win", !new Hotkey(0, Keys.F5).Good && !new Hotkey(Hotkey.Shift, Keys.A).Good && new Hotkey(Hotkey.Win, Keys.F5).Good);
+            yes("ctrl alone is not a shortcut", !new Hotkey(Hotkey.Ctrl, Keys.ControlKey).Good);
+            yes("keys read well", fallback.ToString() == "Ctrl + Alt + Page Up" && new Hotkey(Hotkey.Ctrl | Hotkey.Shift | Hotkey.Win, Keys.D5).ToString() == "Ctrl + Shift + Win + 5");
+
+            yes("shortcuts start off", !Settings.Shortcuts);
+            Settings.SetShortcut(0, odd);
+            Settings.SetShortcut(1, odder);
+            Settings.Use(Settings.Folder);
+            yes("chosen keys are in the file", Settings.Shortcut(0).Equals(odd) && Settings.Shortcut(1).Equals(odder));
+
+            using (var ours = new Hotkeys())
+            using (var theirs = new Hotkeys())
+            {
+                ours.Apply();
+                yes("nothing is taken while off", Free(theirs, odd));
+                Settings.Shortcuts = true;
+                ours.Apply();
+                yes("free keys give no message", ours.Trouble(0) == "" && ours.Trouble(1) == "");
+                theirs.Apply();
+                yes("keys another app owns are named", theirs.Trouble(0) == "Another app uses Ctrl + Alt + Shift + F23");
+                yes("a taken choice is refused", !theirs.Offer(0, odd) && Settings.Shortcut(0).Equals(odd));
+                yes("both ways cannot share keys", !ours.Offer(0, odder) && ours.Trouble(0) == "Already used for dimmer");
+                yes("a bare key is refused", !ours.Offer(0, new Hotkey(0, Keys.A)) && ours.Trouble(0) == "Add Ctrl, Alt or Win");
+                ours.Apply();
+
+                int moved = 0;
+                ours.Pressed += way => moved += way;
+                const uint hotkey = 0x312;
+                SendMessage(ours.Handle, hotkey, (IntPtr)1, IntPtr.Zero);
+                yes("brighter moves up", moved == 1);
+                SendMessage(ours.Handle, hotkey, (IntPtr)1, IntPtr.Zero);
+                yes("a held key does not run away", moved == 1);
+                Thread.Sleep(70);
+                SendMessage(ours.Handle, hotkey, (IntPtr)1, IntPtr.Zero);
+                yes("a held key repeats", moved == 2);
+                SendMessage(ours.Handle, hotkey, (IntPtr)2, IntPtr.Zero);
+                yes("dimmer moves down", moved == 1);
+
+                ours.Pause(true);
+                yes("keys are free while a box is open", Free(theirs, odd));
+                ours.Pause(false);
+                yes("keys are taken again after", !Free(theirs, odd));
+                Settings.Shortcuts = false;
+                ours.Apply();
+                yes("turning off frees the keys", Free(theirs, odd));
+                Settings.Shortcuts = true;
+                ours.Apply();
+            }
+            using (var next = new Hotkeys()) yes("quitting frees the keys", Free(next, odd));
+            Settings.Shortcuts = false;
+        }
+
+        static void TestLevelBar(Action<string, bool> yes)
+        {
+            using (var form = new Form())
+            using (var bar = new LevelBar())
+            {
+                form.Show();
+                form.Activate();
+                Application.DoEvents();
+                IntPtr before = GetActiveWindow();
+                bar.Show(40);
+                Application.DoEvents();
+                yes("level bar is on screen", IsWindowVisible(bar.Handle));
+                yes("level bar never takes focus", before == form.Handle && GetActiveWindow() == before && form.ContainsFocus);
+                GetWindowRect(bar.Handle, out Native.Rect r);
+                form.Bounds = Rectangle.Inflate(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), 80, 80);
+                Application.DoEvents();
+                yes("clicks go through the level bar", WindowFromPoint(new Point((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2)) == form.Handle);
+                int style = (int)GetWindowLongPtr(bar.Handle, -20);
+                yes("level bar stays out of the taskbar and alt tab", (style & 0x80) != 0 && (style & 0x40000) == 0);
+                var watch = Stopwatch.StartNew();
+                while (bar.Handle != IntPtr.Zero && watch.ElapsedMilliseconds < 3000) { Application.DoEvents(); Thread.Sleep(10); }
+                yes("level bar goes away by itself", watch.ElapsedMilliseconds > 700 && watch.ElapsedMilliseconds < 2000);
+            }
+        }
+
+        [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Native.Rect r);
+        [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+        [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtr(IntPtr window, int which);
+
+        static bool Free(Hotkeys probe, Hotkey keys)
+        {
+            bool was = RegisterHotKey(probe.Handle, 9, (uint)keys.Mods, (uint)keys.Key);
+            if (was) UnregisterHotKey(probe.Handle, 9);
+            return was;
+        }
+
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr window, int id, uint mods, uint key);
+        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window, int id);
 
         static int SelfTest()
         {

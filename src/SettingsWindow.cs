@@ -25,13 +25,17 @@ namespace LetThereBeLight
         public static readonly string[] Tabs = { "Style", "Brightness" };
         readonly float s;
         readonly Engine engine;
+        readonly Hotkeys hotkeys;
+        readonly List<KeyField> fields = new List<KeyField>();
+        readonly List<Words> troubles = new List<Words>();
         readonly List<Stepper> times = new List<Stepper>();
         readonly List<Panel> pages = new List<Panel>();
         Control into;
 
-        public SettingsWindow(Engine engine, Rectangle area, float scale)
+        public SettingsWindow(Engine engine, Hotkeys hotkeys, Rectangle area, float scale)
         {
             this.engine = engine;
+            this.hotkeys = hotkeys;
             s = scale;
             Text = "Let There Be Light settings";
             AppIcon.Use(this);
@@ -48,6 +52,7 @@ namespace LetThereBeLight
             Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
             Reskin();
             Settings.Changed += Reskin;
+            hotkeys.Changed += ShowTrouble;
         }
 
         int P(float v) => (int)Math.Round(v * s);
@@ -116,6 +121,23 @@ namespace LetThereBeLight
             into.Controls.Add(auto);
             Time("Day starts", Left0, 58, Settings.Day, v => Settings.Day = v);
             Time("Night starts", 280, 58, Settings.Night, v => Settings.Night = v);
+
+            Row("Keyboard shortcuts", "Change every screen from any app. Click a box, then press the keys you want.", 122);
+            var on = new Switch { AccessibleName = "Keyboard shortcuts", Bounds = R(690, 128, 44, 24), Checked = Settings.Shortcuts };
+            on.CheckedChanged += (o, e) => { Settings.Shortcuts = on.Checked; foreach (var f in fields) f.Enabled = on.Checked; };
+            into.Controls.Add(on);
+            for (int i = 0; i < 2; i++)
+            {
+                float x = Left0 + i * 336;
+                into.Controls.Add(new Words { Text = Hotkeys.Names[i], Px = P(13), Bounds = R(x, 178, 66, 20) });
+                var field = new KeyField(hotkeys, i) { Bounds = R(x + 66, 172, 230, 32), Px = P(13), Enabled = Settings.Shortcuts };
+                var trouble = new Words { Alert = true, Px = P(12), Bounds = R(x + 66, 208, 264, 18) };
+                fields.Add(field);
+                troubles.Add(trouble);
+                into.Controls.Add(field);
+                into.Controls.Add(trouble);
+            }
+            ShowTrouble();
         }
 
         void Footer()
@@ -157,6 +179,15 @@ namespace LetThereBeLight
             into.Controls.Add(step);
         }
 
+        void ShowTrouble()
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                troubles[i].Text = hotkeys.Trouble(i);
+                fields[i].Explain(troubles[i].Text);
+            }
+        }
+
         public void Open(int page) => ((RadioButton)Controls[0].Controls[page]).Checked = true;
 
         void Reskin()
@@ -183,6 +214,8 @@ namespace LetThereBeLight
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             Settings.Changed -= Reskin;
+            hotkeys.Changed -= ShowTrouble;
+            hotkeys.Pause(false);
             base.OnFormClosed(e);
         }
 
@@ -192,12 +225,12 @@ namespace LetThereBeLight
     sealed class Words : Label
     {
         public int Px;
-        public bool Strong;
+        public bool Strong, Alert;
 
         protected override void OnPaint(PaintEventArgs e)
         {
             D.Quality(e.Graphics);
-            D.T(e.Graphics, Text, D.F(Strong ? "Segoe UI Semibold" : "Segoe UI", Px), Strong ? Skin.Text : Skin.Dim, ClientRectangle);
+            D.T(e.Graphics, Text, D.F(Strong ? "Segoe UI Semibold" : "Segoe UI", Px), Alert ? Skin.Accent : Strong ? Skin.Text : Skin.Dim, ClientRectangle);
         }
     }
 
@@ -350,6 +383,67 @@ namespace LetThereBeLight
             D.Fill(e.Graphics, r, 7, Skin.Field);
             D.Stroke(e.Graphics, r, 7, Focused && ShowFocusCues ? Skin.Text : over ? Skin.Dim : Skin.Line, 1.2f);
             D.T(e.Graphics, Text, D.F("Segoe UI", Px), Skin.Text, r, 0);
+        }
+    }
+
+    sealed class KeyField : Control
+    {
+        public int Px;
+        readonly Hotkeys hotkeys;
+        readonly int which;
+
+        public KeyField(Hotkeys hotkeys, int which)
+        {
+            this.hotkeys = hotkeys;
+            this.which = which;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
+            TabStop = true;
+            Cursor = Cursors.Hand;
+            AccessibleName = Hotkeys.Names[which];
+            AccessibleRole = AccessibleRole.HotkeyField;
+        }
+
+        string Shown => Settings.Shortcut(which).ToString();
+
+        public void Explain(string trouble)
+        {
+            Invalidate();
+            if (AccessibleDescription == trouble) return;
+            AccessibleDescription = trouble;
+            AccessibilityNotifyClients(AccessibleEvents.DescriptionChange, -1);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys data)
+        {
+            var keys = Hotkey.Pressed(data);
+            bool leave = keys.Key == Keys.Tab && (keys.Mods & ~Hotkey.Shift) == 0 || keys.Key == Keys.Escape && keys.Mods == 0 || data == (Keys.Alt | Keys.F4);
+            if (leave) return base.ProcessCmdKey(ref msg, data);
+            if (!Hotkey.IsModifier(keys.Key) && hotkeys.Offer(which, keys)) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+            return true;
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e) => Focus();
+        protected override void OnGotFocus(EventArgs e) { hotkeys.Pause(true); Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { hotkeys.Pause(false); Invalidate(); base.OnLostFocus(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Skin.Back);
+            D.Quality(e.Graphics);
+            var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
+            D.Fill(e.Graphics, r, 7, Skin.Field);
+            D.Stroke(e.Graphics, r, 7, Focused ? Skin.Accent : Skin.Line, Focused ? 2 : 1.2f);
+            D.T(e.Graphics, Shown, D.F("Segoe UI", Px), Enabled ? Skin.Text : D.Mix(Skin.Dim, Skin.Back, 0.45f), r, 0);
+        }
+
+        protected override AccessibleObject CreateAccessibilityInstance() => new Spoken(this);
+
+        sealed class Spoken : ControlAccessibleObject
+        {
+            readonly KeyField field;
+            public Spoken(KeyField field) : base(field) => this.field = field;
+            public override string Value => field.Shown;
         }
     }
 

@@ -83,6 +83,10 @@ namespace LetThereBeLight
         public static int Day { get => Minutes("day", 7 * 60); set => Choose("day", value.ToString()); }
         public static int Night { get => Minutes("night", 19 * 60); set => Choose("night", value.ToString()); }
 
+        public static bool Shortcuts { get => Get("shortcuts", "0") == "1"; set => Choose("shortcuts", value ? "1" : "0"); }
+        public static Hotkey Shortcut(int which) => Hotkey.Load(Get(which == 0 ? "brighter" : "dimmer", ""), Hotkeys.Suggested[which]);
+        public static void SetShortcut(int which, Hotkey keys) => Choose(which == 0 ? "brighter" : "dimmer", keys.Save());
+
         static int Minutes(string key, int fallback) => int.TryParse(Get(key, ""), out int v) && v >= 0 && v < 1440 ? v : fallback;
 
         public static bool Levels(string id, out int day, out int night)

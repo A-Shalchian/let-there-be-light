@@ -25,6 +25,7 @@ namespace LetThereBeLight
         public event Action SettingsWanted;
         public Rectangle Home => home;
         public float Zoom => scale;
+        public int? Level => items.Count == 0 ? (int?)null : items[0].Value;
         public DateTime HiddenAt { get; private set; }
 
         public Flyout(Engine engine, Auto auto)
@@ -156,7 +157,7 @@ namespace LetThereBeLight
             }
             Painter.Render(canvas.Bitmap, Designs.All[design], items, scale, hot, Settings.Auto, empty);
             float ease = 1 - (1 - reveal) * (1 - reveal);
-            Push(size, new Point(Left, Top + (int)((1 - ease) * 14 * scale)), (byte)(ease * 255));
+            canvas.Show(Handle, new Point(Left, Top + (int)((1 - ease) * 14 * scale)), (byte)(ease * 255));
         }
 
         PointF Local(Point p) => new PointF(p.X / scale - Painter.Margin, p.Y / scale - Painter.Margin);
@@ -270,23 +271,12 @@ namespace LetThereBeLight
             Dismiss();
         }
 
-        static float ScaleOf(Screen screen)
+        public static float ScaleOf(Screen screen)
         {
             var at = new Point(screen.Bounds.X + screen.Bounds.Width / 2, screen.Bounds.Y + screen.Bounds.Height / 2);
             return GetDpiForMonitor(MonitorFromPoint(at, 2), 0, out uint x, out _) == 0 ? x / 96f : 1;
         }
 
-        void Push(Size size, Point at, byte alpha)
-        {
-            var source = Point.Empty;
-            var blend = new Blend { Alpha = alpha, Format = 1 };
-            UpdateLayeredWindow(Handle, IntPtr.Zero, ref at, ref size, canvas.Dc, ref source, 0, ref blend, 2);
-        }
-
-        [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        struct Blend { public byte Op, Flags, Alpha, Format; }
-
-        [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref Point at, ref Size size, IntPtr src, ref Point from, int key, ref Blend blend, int flags);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point p, uint flags);
         [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr h, int type, out uint x, out uint y);
@@ -295,30 +285,42 @@ namespace LetThereBeLight
     sealed class Canvas : IDisposable
     {
         public readonly Bitmap Bitmap;
-        public readonly IntPtr Dc;
+        readonly IntPtr dc;
         readonly IntPtr image, old;
 
         public Canvas(Size size)
         {
             var header = new Header { Size = 40, Width = size.Width, Height = -size.Height, Planes = 1, Bits = 32 };
-            Dc = CreateCompatibleDC(IntPtr.Zero);
-            image = CreateDIBSection(Dc, ref header, 0, out IntPtr bits, IntPtr.Zero, 0);
-            if (image == IntPtr.Zero) { DeleteDC(Dc); throw new OutOfMemoryException(); }
-            old = SelectObject(Dc, image);
+            dc = CreateCompatibleDC(IntPtr.Zero);
+            image = CreateDIBSection(dc, ref header, 0, out IntPtr bits, IntPtr.Zero, 0);
+            if (image == IntPtr.Zero) { DeleteDC(dc); throw new OutOfMemoryException(); }
+            old = SelectObject(dc, image);
             Bitmap = new Bitmap(size.Width, size.Height, size.Width * 4, PixelFormat.Format32bppPArgb, bits);
+        }
+
+        public void Show(IntPtr window, Point at, byte alpha)
+        {
+            var source = Point.Empty;
+            var size = Bitmap.Size;
+            var blend = new Blend { Alpha = alpha, Format = 1 };
+            UpdateLayeredWindow(window, IntPtr.Zero, ref at, ref size, dc, ref source, 0, ref blend, 2);
         }
 
         public void Dispose()
         {
             Bitmap.Dispose();
-            SelectObject(Dc, old);
+            SelectObject(dc, old);
             DeleteObject(image);
-            DeleteDC(Dc);
+            DeleteDC(dc);
         }
 
         [StructLayout(LayoutKind.Sequential)]
         struct Header { public int Size, Width, Height; public short Planes, Bits; public int Compression, ImageSize, X, Y, Used, Important; }
 
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        struct Blend { public byte Op, Flags, Alpha, Format; }
+
+        [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref Point at, ref Size size, IntPtr src, ref Point from, int key, ref Blend blend, int flags);
         [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr dc, ref Header header, uint usage, out IntPtr bits, IntPtr section, uint offset);
         [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
         [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);

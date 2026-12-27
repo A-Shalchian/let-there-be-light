@@ -53,6 +53,8 @@ namespace LetThereBeLight
         readonly Engine engine = new Engine();
         readonly Auto auto;
         readonly Flyout flyout;
+        readonly Hotkeys hotkeys = new Hotkeys();
+        readonly LevelBar levelBar = new LevelBar();
         SettingsWindow window;
         readonly MouseProc hookProc;
         IntPtr hook;
@@ -74,13 +76,15 @@ namespace LetThereBeLight
             menu.Opening += (s, e) => BuildMenu();
             menu.Items.Add("Settings");
             icon.ContextMenuStrip = menu;
-            flyout.SettingsWanted += OpenSettings;
+            flyout.SettingsWanted += () => OpenSettings();
             Settings.Changed += Restyle;
             engine.Changed += () => Ui(() => { auto.Tick(); flyout.Sync(); Tip(); });
             SystemEvents.DisplaySettingsChanged += OnDisplays;
             SystemEvents.PowerModeChanged += OnPower;
             SystemEvents.UserPreferenceChanged += OnPreference;
             engine.WriteFailed += id => Ui(() => auto.Missed(id));
+            hotkeys.Pressed += OnShortcut;
+            hotkeys.Apply();
             engine.Start();
             if (open) Ui(Toggle);
         }
@@ -96,6 +100,13 @@ namespace LetThereBeLight
         void OnDisplays(object s, EventArgs e) => engine.Search(1500);
         void OnPower(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Ui(() => { auto.Forget(); engine.Woke(); }); }
         void OnPreference(object s, UserPreferenceChangedEventArgs e) => Ui(() => { if (light != Settings.Light || barLight != Settings.TaskbarLight) Settings.Announce(); });
+
+        void OnShortcut(int way)
+        {
+            flyout.NudgeAll(way * Hotkeys.Step);
+            Tip();
+            if (!flyout.Visible) levelBar.Show(flyout.Level);
+        }
 
         void Toggle()
         {
@@ -123,28 +134,32 @@ namespace LetThereBeLight
             menu.Items.Add("Find screens again", null, (s, e) => engine.Search());
             foreach (var d in engine.Snapshot().Where(d => !d.Ok))
                 menu.Items.Add(new ToolStripMenuItem(d.Name + " ignores brightness commands. Turn on DDC/CI in its own menu.") { Enabled = false });
+            for (int i = 0; i < 2; i++)
+                if (hotkeys.Trouble(i).Length > 0) menu.Items.Add("Shortcut off: " + hotkeys.Trouble(i), null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(1); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit", null, (s, e) => Application.Exit());
         }
 
         void Restyle()
         {
+            hotkeys.Apply();
             flyout.Redress();
             PaintIcon();
             auto.Tick();
             flyout.Sync();
         }
 
-        void OpenSettings()
+        void OpenSettings(int page = -1)
         {
             var area = flyout.Home;
             flyout.Dismiss();
             if (window == null)
             {
-                window = new SettingsWindow(engine, area, flyout.Zoom);
+                window = new SettingsWindow(engine, hotkeys, area, flyout.Zoom);
                 window.FormClosed += (s, e) => { window.Dispose(); window = null; GC.Collect(); };
                 window.Show();
             }
+            if (page >= 0) window.Open(page);
             window.Activate();
         }
 
@@ -214,6 +229,8 @@ namespace LetThereBeLight
             SystemEvents.UserPreferenceChanged -= OnPreference;
             Settings.Changed -= Restyle;
             Settings.Flush();
+            hotkeys.Dispose();
+            levelBar.Dispose();
             auto.Dispose();
             icon.Visible = false;
             icon.Dispose();
