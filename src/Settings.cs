@@ -70,7 +70,7 @@ namespace LetThereBeLight
 
         public static string Theme { get => Get("theme", "Horizon"); set => Choose("theme", value); }
         public static string Look { get => Get("look", "auto"); set => Choose("look", value); }
-        public static string Icon { get => Get("icon", "Sun"); set => Choose("icon", value); }
+        public static string Icon { get => Get("icon", "Dimmer"); set => Choose("icon", value); }
         public static bool Auto { get => Get("auto", "0") == "1"; set => Choose("auto", value ? "1" : "0"); }
         public static int Day { get => Minutes("day", 7 * 60); set => Choose("day", value.ToString()); }
         public static int Night { get => Minutes("night", 19 * 60); set => Choose("night", value.ToString()); }
