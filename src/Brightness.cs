@@ -41,6 +41,8 @@ namespace LetThereBeLight
 
         public uint ToRaw(int value, uint max) => (uint)Math.Round((Low + value * (High - Low) / 100.0) * max / 100.0);
 
+        public uint Within(uint raw, uint max) => Math.Max(ToRaw(0, max), Math.Min(ToRaw(100, max), raw));
+
         // Several slider values can share one hardware step, so a slider that already fits stays where it is.
         public int ToSlider(uint raw, uint max, int? now)
         {
@@ -88,6 +90,9 @@ namespace LetThereBeLight
         readonly Dictionary<string, int> tries = new Dictionary<string, int>();
         readonly HashSet<string> dead = new HashSet<string>();
         readonly Dictionary<string, Limits> limits = new Dictionary<string, Limits>();
+        readonly HashSet<string> returning = new HashSet<string>(), restored = new HashSet<string>();
+        HashSet<string> leave = new HashSet<string>();
+        bool putBack, asleep;
         readonly Hardware hardware;
         internal int[] Retries = { 3000, 10000, 30000 };
         internal int Quiet = 5000;
@@ -162,6 +167,15 @@ namespace LetThereBeLight
             signal.Set();
         }
 
+        public void PutBack(bool on, HashSet<string> hidden)
+        {
+            lock (gate)
+            {
+                putBack = on;
+                leave = hidden;
+            }
+        }
+
         Limits LimitsOf(string id)
         {
             lock (gate) return limits.TryGetValue(id, out var found) ? found : Limits.None;
@@ -181,9 +195,28 @@ namespace LetThereBeLight
             }
         }
 
+        // A display change can start a scan before Windows says the PC is awake, so screens are expected back from here on.
+        public void Slept()
+        {
+            lock (gate)
+            {
+                asleep = true;
+                restored.Clear();
+                Expect();
+            }
+        }
+
+        void Expect() => returning.UnionWith(known.Where(k => !k.Value.Internal && !restored.Contains(k.Key)).Select(k => k.Key));
+
         public void Woke()
         {
-            lock (gate) quietUntil = clock.ElapsedMilliseconds + Quiet;
+            lock (gate)
+            {
+                quietUntil = clock.ElapsedMilliseconds + Quiet;
+                Expect();
+                restored.Clear();
+                asleep = false;
+            }
             Search();
         }
 
@@ -291,6 +324,11 @@ namespace LetThereBeLight
             return true;
         }
 
+        bool Left(string id)
+        {
+            lock (gate) return leave.Contains(id);
+        }
+
         bool Write(Display d, int value) => Send(d, LimitsOf(d.Id).ToRaw(value, d.Max));
 
         bool Send(Display d, uint raw)
@@ -298,6 +336,24 @@ namespace LetThereBeLight
             bool sent = d.Internal ? hardware.PutPanel(d.Id, (int)raw) : d.Max > 0 && d.Handle != Hardware.None && hardware.Put(d.Handle, raw);
             if (sent) d.Raw = raw;
             return sent;
+        }
+
+        bool Resend(Display d, Display last)
+        {
+            if (!Send(d, LimitsOf(d.Id).Within(last.Raw, last.Max))) return false;
+            lock (gate)
+            {
+                returning.Remove(d.Id);
+                if (asleep) restored.Add(d.Id);
+            }
+            return true;
+        }
+
+        void Return(Display d, Display last)
+        {
+            lock (gate)
+                if (!returning.Remove(d.Id) || !putBack || leave.Contains(d.Id) || pending.Holds(d.Id)) return;
+            if (!d.Internal && d.Max == last.Max && d.Raw != LimitsOf(d.Id).Within(last.Raw, last.Max)) Resend(d, last);
         }
 
         HashSet<string> Scan()
@@ -335,6 +391,7 @@ namespace LetThereBeLight
                     var d = new Display { Id = key, Handle = handles[i] };
                     found.Add(d);
                     known.TryGetValue(key, out var last);
+                    lock (gate) if (last != null && displays.All(x => x.Id != key)) returning.Add(key);
                     bool panel = levels.TryGetValue(key, out int level);
                     d.Internal = panel || last?.Internal == true;
                     d.Name = d.Internal ? "Laptop" : names.TryGetValue(key, out string n) ? n : "Monitor";
@@ -342,6 +399,7 @@ namespace LetThereBeLight
                     if (panel) { d.Raw = (uint)level; d.Ok = true; }
                     if (panel || (!d.Internal && Read(d)))
                     {
+                        if (last != null) Return(d, last);
                         d.Value = LimitsOf(key).ToSlider(d.Raw, d.Max, last?.Value);
                         dead.Remove(key);
                         lock (gate) known[key] = new Display { Internal = d.Internal, Max = d.Max, Value = d.Value, Raw = d.Raw };
@@ -352,7 +410,7 @@ namespace LetThereBeLight
                     d.Max = last.Max;
                     d.Value = last.Value;
                     d.Raw = last.Raw;
-                    bool spent = Spent(key), revived = !spent && dead.Contains(key) && Send(d, last.Raw);
+                    bool spent = Spent(key), revived = !spent && dead.Contains(key) && !Left(key) && Resend(d, last);
                     lock (gate)
                     {
                         if (revived) { refused.Remove(key); dead.Remove(key); }

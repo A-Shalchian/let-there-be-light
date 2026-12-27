@@ -442,7 +442,7 @@ namespace LetThereBeLight
             queue.Put("a", 77);
             queue.Take(out string x, out int newest);
             check("only the newest value is sent", x == "a" ? newest : 77, 77);
-            var groups = new Action<Action<string, double, double>>[] { AddsUpWheelSteps, MakesPersianShortcut, StopsTheOldCopy, WaitsForLockedFile, RemovesEverything, KeepsLastValue, ReachesEveryScreen, KeepsSkippedScreen, KeepsLaptop, KeepsTrying, SurvivesBrokenScan, GivesUpOnRefusals, DropsDeadScreen, KeepsWriteOnlyScreen, KeepsLimits };
+            var groups = new Action<Action<string, double, double>>[] { AddsUpWheelSteps, MakesPersianShortcut, StopsTheOldCopy, WaitsForLockedFile, RemovesEverything, KeepsLastValue, ReachesEveryScreen, KeepsSkippedScreen, KeepsLaptop, KeepsTrying, SurvivesBrokenScan, GivesUpOnRefusals, DropsDeadScreen, KeepsWriteOnlyScreen, KeepsLimits, PutsLevelsBack, LeavesLevelsAlone };
             Task.WaitAll(groups.Select(g => Task.Factory.StartNew(() => g(check), TaskCreationOptions.LongRunning)).ToArray());
             return bad;
         }
@@ -849,6 +849,135 @@ namespace LetThereBeLight
             }
         }
 
+        static void PutsLevelsBack(Action<string, double, double> check)
+        {
+            var hidden = new HashSet<string>();
+            using (var bench = new Bench("A", "B"))
+            {
+                var hardware = bench.Hardware;
+                Func<string, int> writes = id => hardware.Writes.Count(w => w.Key == id);
+                hardware.Max["A"] = 255;
+                hardware.Level["A"] = 100;
+                bench.Engine.PutBack(true, hidden);
+                bench.Start();
+                check("starting the app puts nothing back", hardware.Writes.Count, 0);
+
+                hardware.Level["A"] = 120;
+                bench.Scan();
+                check("a change with the monitor's own buttons is kept", hardware.Level["A"], 120);
+
+                bench.Engine.Slept();
+                hardware.Level["A"] = 255;
+                bench.Engine.Woke();
+                check("a forgotten level comes back after sleep", bench.Wait(() => hardware.Level["A"] == 120) ? 120 : hardware.Level["A"], 120);
+                Thread.Sleep(300);
+                check("only one write for one wake", writes("A"), 1);
+                check("a screen that kept its level gets no write", writes("B"), 0);
+                check("the slider shows the level that came back", bench.Value("A"), 47);
+
+                hardware.Level["A"] = 200;
+                bench.Scan();
+                Thread.Sleep(50);
+                check("a later change is not undone", hardware.Level["A"], 200);
+
+                bench.Engine.Slept();
+                hardware.Level["A"] = 255;
+                bench.Scan();
+                check("a search before windows says it is awake puts it back too", hardware.Level["A"], 200);
+                hardware.Level["A"] = 90;
+                bench.Engine.Woke();
+                Thread.Sleep(400);
+                check("the same wake does not write twice", hardware.Level["A"], 90);
+
+                bench.Engine.Slept();
+                bench.Scan();
+                hardware.Level["A"] = 255;
+                bench.Engine.Woke();
+                check("a search while falling asleep does not lose it", bench.Wait(() => hardware.Level["A"] == 90) ? 90 : hardware.Level["A"], 90);
+
+                bench.Scan();
+                hardware.Unplugged.Add("A");
+                bench.Scan();
+                hardware.Level["A"] = 255;
+                hardware.Unplugged.Remove("A");
+                bench.Scan();
+                check("a screen that was plugged in again gets its level", hardware.Level["A"], 90);
+
+                hardware.Silent.Add("A");
+                bench.Engine.Woke();
+                Thread.Sleep(250);
+                hardware.Level["A"] = 255;
+                hardware.Silent.Remove("A");
+                check("a slow screen gets its level when it answers", bench.Wait(() => hardware.Level["A"] == 90) ? 90 : hardware.Level["A"], 90);
+
+                bench.Engine.Set("A", 80);
+                bench.Wait(() => hardware.Level["A"] == 204);
+                bench.Engine.Woke();
+                bench.Engine.Set("A", 10);
+                Thread.Sleep(500);
+                check("a change right after waking wins", hardware.Level["A"], 26);
+            }
+            using (var bench = new Bench("A"))
+            {
+                var hardware = bench.Hardware;
+                bench.Engine.PutBack(true, hidden);
+                bench.Start();
+                bench.Engine.Retries = new[] { 100, 100, 100 };
+                hardware.Refusing.Add("A");
+                hardware.Level["A"] = 100;
+                bench.Engine.Woke();
+                Thread.Sleep(500);
+                check("a refused level is tried once", hardware.Refused, 1);
+                check("a refused level shows what the screen has", bench.Value("A"), 100);
+            }
+        }
+
+        static void LeavesLevelsAlone(Action<string, double, double> check)
+        {
+            foreach (string why in new[] { "off", "hidden" })
+                using (var bench = new Bench("A"))
+                {
+                    bench.Engine.PutBack(why != "off", new HashSet<string>(why == "hidden" ? new[] { "A" } : new string[0]));
+                    bench.Start();
+                    bench.Hardware.Level["A"] = 100;
+                    int scans = bench.Hardware.Scans;
+                    bench.Engine.Woke();
+                    bench.Wait(() => bench.Hardware.Scans > scans && bench.Value("A") == 100);
+                    check("nothing is put back when " + why, bench.Hardware.Writes.Count, 0);
+                    bench.Engine.PutBack(true, new HashSet<string>());
+                    bench.Scan();
+                    check("switching it on later does not move a screen, " + why, bench.Hardware.Writes.Count, 0);
+                }
+            using (var bench = new Bench("LAPTOP"))
+            {
+                bench.Engine.PutBack(true, new HashSet<string>());
+                bench.Hardware.Panel["LAPTOP"] = 50;
+                bench.Start();
+                bench.Hardware.Panel["LAPTOP"] = 90;
+                bench.Engine.Woke();
+                check("the laptop screen is left to windows", bench.Wait(() => bench.Value("LAPTOP") == 90) ? bench.Hardware.Writes.Count : -1, 0);
+            }
+            using (var bench = new Bench("A"))
+            {
+                var hardware = bench.Hardware;
+                bench.Engine.PutBack(true, new HashSet<string>());
+                bench.Start();
+                hardware.Refusing.Add("A");
+                bench.Engine.Set("A", 30);
+                bench.Wait(() => bench.Value("A") == 70);
+                hardware.Silent.Add("A");
+                bench.Scan();
+                bench.Wait(() => bench.Value("A") == -1, 5000);
+                hardware.Refusing.Clear();
+                hardware.Level["A"] = 100;
+                bench.Engine.Woke();
+                check("a dead screen comes back at the same level", bench.Wait(() => hardware.Level["A"] == 70) ? 70 : hardware.Level["A"], 70);
+                hardware.Silent.Clear();
+                bench.Scan();
+                check("both ways of coming back make one write", hardware.Writes.Count, 1);
+            }
+        }
+
         static void GivesUpOnRefusals(Action<string, double, double> check)
         {
             string saved = Settings.Folder;
@@ -1204,6 +1333,8 @@ namespace LetThereBeLight
                 Settings.Hide("old", true);
                 Settings.Use(Settings.Folder);
                 yes("hidden screens are saved", Settings.Hidden("tv") && Settings.Hidden("old") && !Settings.Hidden("a"));
+                yes("hidden screens are listed for the engine", Settings.HiddenScreens.SetEquals(new[] { "tv", "old" }));
+                yes("putting levels back is on until switched off", Settings.PutBack);
                 flyout.Sync(true);
                 yes("a hidden screen is not named as missing", flyout.Notice == null && flyout.Level == 50);
                 flyout.NudgeAll(5);

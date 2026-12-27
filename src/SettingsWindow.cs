@@ -146,6 +146,16 @@ namespace LetThereBeLight
                 into.Controls.Add(trouble);
             }
             ShowTrouble();
+
+            Option("Put levels back after sleep", "For monitors that forget their level after sleep or a cable change. Auto brightness does this by itself.", 250, Settings.PutBack, v => Settings.PutBack = v);
+        }
+
+        void Option(string title, string note, float y, bool on, Action<bool> set)
+        {
+            Row(title, note, y);
+            var option = new Switch { AccessibleName = title, Bounds = R(690, y + 6, 44, 24), Checked = on };
+            option.CheckedChanged += (o, e) => set(option.Checked);
+            into.Controls.Add(option);
         }
 
         void BuildScreens()

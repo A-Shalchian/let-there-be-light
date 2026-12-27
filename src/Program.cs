@@ -87,6 +87,7 @@ namespace LetThereBeLight
             hotkeys.Pressed += OnShortcut;
             hotkeys.Apply();
             foreach (string id in Settings.LimitedScreens) engine.Limit(id, Settings.Limits(id), false);
+            Remind();
             engine.Start();
             if (open) Ui(Toggle);
         }
@@ -99,8 +100,14 @@ namespace LetThereBeLight
         public void Quit() => Ui(Application.Exit);
         public void Open() => Ui(() => { if (!flyout.Visible) flyout.Popup(Anchor()); });
 
+        void Remind() => engine.PutBack(Settings.PutBack && !Settings.Auto, Settings.HiddenScreens);
+
         void OnDisplays(object s, EventArgs e) => engine.Search(1500);
-        void OnPower(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Ui(() => { auto.Forget(); engine.Woke(); }); }
+        void OnPower(object s, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode == PowerModes.Suspend) engine.Slept();
+            if (e.Mode == PowerModes.Resume) Ui(() => { auto.Forget(); engine.Woke(); });
+        }
         void OnPreference(object s, UserPreferenceChangedEventArgs e) => Ui(() => { if (light != Settings.Light || barLight != Settings.TaskbarLight) Settings.Announce(); });
 
         void OnShortcut(int way)
@@ -145,6 +152,7 @@ namespace LetThereBeLight
         void Restyle()
         {
             hotkeys.Apply();
+            Remind();
             flyout.Redress();
             PaintIcon();
             auto.Tick();

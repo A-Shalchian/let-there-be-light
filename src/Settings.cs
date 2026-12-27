@@ -91,6 +91,8 @@ namespace LetThereBeLight
         public static Hotkey Shortcut(int which) => Hotkey.Load(Get(which == 0 ? "brighter" : "dimmer", ""), Hotkeys.Suggested[which]);
         public static void SetShortcut(int which, Hotkey keys) => Choose(which == 0 ? "brighter" : "dimmer", keys.Save());
 
+        public static bool PutBack { get => Get("putback", "1") == "1"; set => Choose("putback", value ? "1" : "0"); }
+
         static int Minutes(string key, int fallback) => int.TryParse(Get(key, ""), out int v) && v >= 0 && v < 1440 ? v : fallback;
 
         public static bool Levels(string id, out int day, out int night)
@@ -121,6 +123,7 @@ namespace LetThereBeLight
         static IEnumerable<string> Ids(string kind) => values.Keys.Where(k => k.StartsWith(kind, StringComparison.Ordinal)).Select(k => k.Substring(kind.Length)).ToList();
 
         public static bool Hidden(string id) => Get("hide " + id, "0") == "1";
+        public static HashSet<string> HiddenScreens => new HashSet<string>(Ids("hide ").Where(Hidden));
         public static void Hide(string id, bool on) => Choose("hide " + id, on ? "1" : null);
 
         public static bool Light => Look == "light" || (Look != "dark" && Windows("AppsUseLightTheme"));
