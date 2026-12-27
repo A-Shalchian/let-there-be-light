@@ -140,8 +140,13 @@ namespace LetThereBeLight
             {
                 var d = displays.Find(x => x.Id == id);
                 if (d == null || !d.Ok) return false;
-                if (d.Value == value) return true;
+                if (d.Value == value)
+                {
+                    if (byUser && known.TryGetValue(id, out var last) && last.Value != value) returning.Remove(id);
+                    return true;
+                }
                 if (!byUser && refused.TryGetValue(id, out int times) && times >= Enough) return false;
+                returning.Remove(id);
                 d.Value = value;
                 pending.Put(id, value);
                 touched[id] = clock.ElapsedMilliseconds;
@@ -353,6 +358,8 @@ namespace LetThereBeLight
             return true;
         }
 
+        bool Asleep { get { lock (gate) return asleep; } }
+
         bool Left(string id)
         {
             lock (gate) return leave.Contains(id);
@@ -390,11 +397,26 @@ namespace LetThereBeLight
                 if (!returning.Contains(d.Id)) return true;
                 bool ours = putBack && !d.Internal && d.Max == last.Max && !leave.Contains(d.Id) && !pending.Holds(d.Id);
                 if (ours && asleep) return false;
-                returning.Remove(d.Id);
-                if (!ours) return true;
+                if (!ours)
+                {
+                    returning.Remove(d.Id);
+                    return true;
+                }
             }
-            if (d.Raw != LimitsOf(d.Id).Within(last.Raw, last.Max)) Resend(d, last);
-            return true;
+            if (d.Raw == LimitsOf(d.Id).Within(last.Raw, last.Max))
+            {
+                lock (gate) returning.Remove(d.Id);
+                return true;
+            }
+            if (Resend(d, last)) return true;
+            Thread.Sleep(60);
+            if (Resend(d, last)) return true;
+            bool spent = Spent(d.Id);
+            lock (gate)
+            {
+                if (spent) returning.Remove(d.Id);
+                return !returning.Contains(d.Id);
+            }
         }
 
         HashSet<string> Scan()
@@ -444,6 +466,7 @@ namespace LetThereBeLight
                         d.Value = LimitsOf(key).ToSlider(d.Raw, d.Max, last?.Value);
                         dead.Remove(key);
                         if (settled) lock (gate) known[key] = new Display { Internal = d.Internal, Max = d.Max, Value = d.Value, Raw = d.Raw };
+                        else if (!Asleep) missing.Add(key);
                         continue;
                     }
                     missing.Add(key);

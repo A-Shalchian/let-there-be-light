@@ -882,12 +882,18 @@ namespace LetThereBeLight
                 bench.Scan();
                 Thread.Sleep(50);
                 check("a later change is not undone", hardware.Level["A"], 200);
+                hardware.Level["B"] = 35;
+                bench.Scan();
+                Thread.Sleep(50);
+                check("a later change on a screen that kept its level is not undone", hardware.Level["B"], 35);
 
                 bench.Engine.Slept();
                 hardware.Level["A"] = 255;
                 bench.Scan();
                 check("nothing is written while the screens are off", hardware.Level["A"], 255);
-                int before = writes("A");
+                int before = writes("A"), dark = hardware.Scans;
+                Thread.Sleep(300);
+                check("no retries run while the screens are off", hardware.Scans, dark);
                 bench.Engine.Woke();
                 check("the level still comes back after that", bench.Wait(() => hardware.Level["A"] == 200) ? 200 : hardware.Level["A"], 200);
                 Thread.Sleep(300);
@@ -928,14 +934,58 @@ namespace LetThereBeLight
                 var hardware = bench.Hardware;
                 bench.Engine.PutBack(true, hidden);
                 bench.Start();
-                bench.Engine.Retries = new[] { 100, 100, 100 };
+                hardware.RefuseNext = 1;
+                hardware.Level["A"] = 100;
+                int scans = hardware.Scans;
+                bench.Engine.Woke();
+                check("a level refused once is sent again", bench.Wait(() => hardware.Level["A"] == 70) ? 70 : hardware.Level["A"], 70);
+                Thread.Sleep(300);
+                check("that needs no other search", hardware.Scans - scans, 1);
+                check("a level refused once is written once", hardware.Writes.Count, 1);
+
+                hardware.RefuseNext = 5;
+                hardware.Level["A"] = 100;
+                bench.Engine.Woke();
+                check("a level refused for a while comes back with a retry", bench.Wait(() => hardware.Level["A"] == 70) ? 70 : hardware.Level["A"], 70);
+                bench.Wait(() => bench.Value("A") == 70);
+                check("the slider shows it then", bench.Value("A"), 70);
+
+                hardware.Refused = 0;
                 hardware.Refusing.Add("A");
                 hardware.Level["A"] = 100;
                 bench.Engine.Woke();
+                bench.Wait(() => hardware.Refused > 0);
+                check("a level that is still refused shows what the screen has", bench.Wait(() => bench.Value("A") == 100) ? 100 : bench.Value("A"), 100);
+                Thread.Sleep(2000);
+                check("refusing until the retries are used up stops the sending", hardware.Refused, 8);
+                scans = hardware.Scans;
                 Thread.Sleep(500);
-                check("a refused level is tried once", hardware.Refused, 1);
-                check("a refused level shows what the screen has", bench.Value("A"), 100);
+                check("it stops the searching too", hardware.Scans, scans);
+                hardware.Refusing.Clear();
+                bench.Scan();
+                check("then the level of the screen is accepted", hardware.Level["A"], 100);
+                hardware.Level["A"] = 20;
+                bench.Engine.Woke();
+                check("the accepted level is the one to keep", bench.Wait(() => hardware.Level["A"] == 100) ? 100 : hardware.Level["A"], 100);
             }
+            foreach (int chosen in new[] { 30, 100, 70 })
+                using (var bench = new Bench("A"))
+                {
+                    var hardware = bench.Hardware;
+                    bench.Engine.PutBack(true, hidden);
+                    bench.Start();
+                    bench.Engine.Retries = new[] { 600, 600, 600 };
+                    hardware.Refusing.Add("A");
+                    hardware.Level["A"] = 100;
+                    bench.Engine.Woke();
+                    bench.Wait(() => bench.Value("A") == 100);
+                    hardware.Refusing.Clear();
+                    bench.Engine.Set("A", chosen);
+                    bench.Wait(() => hardware.Level["A"] == chosen);
+                    Thread.Sleep(1000);
+                    check("a user change to " + chosen + " cancels the put-back", hardware.Level["A"], chosen);
+                    check("and is written at most once, " + chosen, hardware.Writes.Count, chosen == 100 ? 0 : 1);
+                }
         }
 
         static void LeavesLevelsAlone(Action<string, double, double> check)
@@ -1085,7 +1135,7 @@ namespace LetThereBeLight
             public readonly ConcurrentDictionary<string, int> Panel = new ConcurrentDictionary<string, int>();
             public readonly ConcurrentDictionary<string, uint> Max = new ConcurrentDictionary<string, uint>();
             public readonly HashSet<string> Silent = new HashSet<string>(), Shut = new HashSet<string>(), Unplugged = new HashSet<string>(), Broken = new HashSet<string>(), Refusing = new HashSet<string>();
-            public volatile int Scans, WriteMs, Refused;
+            public volatile int Scans, WriteMs, Refused, RefuseNext;
             public Action<string, int> OnPanel;
 
             public FakeHardware(string[] ids)
@@ -1132,7 +1182,7 @@ namespace LetThereBeLight
             {
                 string id = Id(handle);
                 if (id == null) return false;
-                if (Refusing.Contains(id)) { Refused++; return false; }
+                if (Refusing.Contains(id) || RefuseNext > 0) { if (RefuseNext > 0) RefuseNext--; Refused++; return false; }
                 Thread.Sleep(WriteMs);
                 lock (writes) writes.Add(new KeyValuePair<string, int>(id, (int)value));
                 Level[id] = value;
