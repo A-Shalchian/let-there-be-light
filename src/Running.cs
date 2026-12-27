@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -74,6 +75,7 @@ namespace LetThereBeLight
                 return true;
             }
             catch (COMException) { return false; }
+            catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
         }
 

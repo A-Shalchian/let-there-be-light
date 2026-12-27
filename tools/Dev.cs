@@ -310,6 +310,9 @@ namespace LetThereBeLight
                 File.WriteAllText(target, "");
                 check("shortcut in a persian folder is made", Shortcut.Create(link, target, folder) ? 1 : 0, 1);
                 check("shortcut points at the persian folder", File.Exists(link) && Holds(File.ReadAllBytes(link), Path.GetFileName(folder)) ? 1 : 0, 1);
+                check("a missing start menu folder does not stop the install", Shortcut.Create(Path.Combine(folder, "gone", "app.lnk"), target, folder) ? 1 : 0, 0);
+                using (File.Open(link, FileMode.Open, FileAccess.Read, FileShare.None))
+                    check("a locked shortcut does not stop the install", Shortcut.Create(link, target, folder) ? 1 : 0, 0);
             });
         }
 
