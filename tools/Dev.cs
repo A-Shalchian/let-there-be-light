@@ -281,6 +281,7 @@ namespace LetThereBeLight
             MakesPersianShortcut(check);
             KeepsLastValue(check);
             ReachesEveryScreen(check);
+            KeepsSkippedScreen(check);
             return bad;
         }
 
@@ -363,6 +364,33 @@ namespace LetThereBeLight
                 bench.Engine.Set("A", 33);
                 bench.Engine.Set("B", 33);
                 check("both screens end on the last value", bench.Wait(() => bench.Hardware.Level["A"] == 33 && bench.Hardware.Level["B"] == 33) ? 33 : -1, 33);
+            }
+        }
+
+        static void KeepsSkippedScreen(Action<string, double, double> check)
+        {
+            using (var bench = new Bench("A", "B"))
+            {
+                bench.Start();
+                bench.Hardware.Shut.Add("A");
+                bench.Scan();
+                check("a skipped screen keeps its slider", bench.Value("A"), 70);
+                bench.Hardware.Shut.Clear();
+                int scans = bench.Hardware.Scans;
+                check("a skipped screen is searched for again", bench.Wait(() => bench.Hardware.Scans > scans) ? 1 : 0, 1);
+            }
+            using (var bench = new Bench("A"))
+            {
+                bench.Start();
+                bench.Hardware.Unplugged.Add("A");
+                bench.Scan();
+                check("an unplugged screen goes away", bench.Value("A"), -1);
+                int empty = bench.Hardware.Scans;
+                check("finding no screens at all is tried again", bench.Wait(() => bench.Hardware.Scans > empty) ? 1 : 0, 1);
+                bench.Hardware.Unplugged.Clear();
+                bench.Hardware.Silent.Add("A");
+                bench.Scan();
+                check("a screen that comes back silent keeps its slider", bench.Value("A"), 70);
             }
         }
 

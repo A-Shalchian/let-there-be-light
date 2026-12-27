@@ -52,6 +52,7 @@ namespace LetThereBeLight
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly Timer delayed;
         List<Display> displays = new List<Display>();
+        readonly Dictionary<string, Display> known = new Dictionary<string, Display>();
         readonly Hardware hardware;
         internal int[] Retries = { 3000, 10000, 30000 };
         internal int Quiet = 5000;
@@ -167,7 +168,7 @@ namespace LetThereBeLight
 
         bool Write(Display d, int value) => d.Internal
             ? hardware.PutPanel(d.Id, value)
-            : d.Max > 0 && hardware.Put(d.Handle, (uint)Math.Round(value * d.Max / 100.0));
+            : d.Max > 0 && d.Handle != Hardware.None && hardware.Put(d.Handle, (uint)Math.Round(value * d.Max / 100.0));
 
         bool Scan()
         {
@@ -178,13 +179,18 @@ namespace LetThereBeLight
             List<Display> old;
             lock (gate) old = displays;
             Release(old);
-            bool complete = true;
+            var monitors = hardware.Monitors();
+            bool complete = monitors.Count > 0;
 
-            foreach (var h in hardware.Monitors())
+            foreach (var h in monitors)
             {
                 var keys = hardware.Keys(h);
                 var handles = hardware.Open(h);
-                if (handles == null) continue;
+                if (handles == null)
+                {
+                    complete = false;
+                    handles = keys.Select(k => Hardware.None).ToArray();
+                }
                 for (int i = 0; i < handles.Length; i++)
                 {
                     string key = i < keys.Count ? keys[i] : h + ":" + i;
@@ -202,8 +208,7 @@ namespace LetThereBeLight
                         if (!Read(d))
                         {
                             complete = false;
-                            var last = old.Find(x => x.Id == key && x.Ok && !x.Internal);
-                            if (last != null) { d.Max = last.Max; d.Value = last.Value; d.Ok = true; }
+                            if (known.TryGetValue(key, out var last) && !last.Internal) { d.Max = last.Max; d.Value = last.Value; d.Ok = true; }
                         }
                     }
                     found.Add(d);
@@ -226,6 +231,7 @@ namespace LetThereBeLight
                     if (before != null && (userMoved || pending.Holds(d.Id))) d.Value = before.Value;
                 }
                 displays = found;
+                foreach (var d in found.Where(d => d.Ok)) known[d.Id] = d;
             }
             Interlocked.Exchange(ref lastRefresh, clock.ElapsedMilliseconds);
             return complete;
@@ -233,6 +239,7 @@ namespace LetThereBeLight
 
         bool Read(Display d)
         {
+            if (d.Handle == Hardware.None) return false;
             for (int attempt = 0; attempt < 4; attempt++)
             {
                 if (attempt > 0) Thread.Sleep(60);
@@ -248,7 +255,7 @@ namespace LetThereBeLight
         void Release(List<Display> list)
         {
             foreach (var d in list)
-                if (d.Handle != IntPtr.Zero) hardware.Close(d.Handle);
+                if (d.Handle != Hardware.None) hardware.Close(d.Handle);
         }
 
         public void Dispose()
@@ -260,6 +267,7 @@ namespace LetThereBeLight
 
     class Hardware
     {
+        public static readonly IntPtr None = new IntPtr(-1);
         readonly Dictionary<string, ManagementObject> panels = new Dictionary<string, ManagementObject>();
 
         public virtual List<IntPtr> Monitors() => Native.Monitors();
