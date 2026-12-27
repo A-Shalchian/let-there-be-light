@@ -283,6 +283,7 @@ namespace LetThereBeLight
             ReachesEveryScreen(check);
             KeepsSkippedScreen(check);
             KeepsLaptop(check);
+            KeepsTrying(check);
             return bad;
         }
 
@@ -407,6 +408,55 @@ namespace LetThereBeLight
                 check("laptop is still a laptop", bench.Engine.Snapshot().Count(d => d.Internal && d.Name == "Laptop"), 1);
                 bench.Hardware.Panel["LAPTOP"] = 20;
                 check("laptop is read again", bench.Wait(() => bench.Value("LAPTOP") == 20) ? 20 : -1, 20);
+            }
+        }
+
+        static void KeepsTrying(Action<string, double, double> check)
+        {
+            using (var bench = new Bench("A"))
+            {
+                bench.Hardware.Shut.Add("A");
+                bench.Engine.Retries = new[] { 50, 50, 1500 };
+                bench.Start();
+                for (int i = 0; i < 6; i++) bench.Scan();
+                bench.Hardware.Shut.Clear();
+                check("opening the panel does not use up the retries", bench.Wait(() => bench.Value("A") == 70) ? 70 : -1, 70);
+            }
+            using (var bench = new Bench("A"))
+            {
+                bench.Hardware.Shut.Add("A");
+                bench.Engine.Retries = new[] { 20 };
+                bench.Start();
+                Thread.Sleep(150);
+                bench.Hardware.Shut.Clear();
+                Thread.Sleep(100);
+                check("retries stop in the end", bench.Value("A"), -1);
+                bench.Hardware.Shut.Add("A");
+                int scans = bench.Hardware.Scans;
+                bench.Engine.Search(20);
+                bench.Wait(() => bench.Hardware.Scans > scans);
+                bench.Hardware.Shut.Clear();
+                check("a display change starts the retries again", bench.Wait(() => bench.Value("A") == 70) ? 70 : -1, 70);
+            }
+            using (var bench = new Bench("A"))
+            {
+                bench.Start();
+                int scans = bench.Hardware.Scans;
+                bench.Engine.Search(300);
+                bench.Scan();
+                check("opening the panel keeps a planned search", bench.Wait(() => bench.Hardware.Scans >= scans + 2, 1000) ? 1 : 0, 1);
+            }
+            using (var bench = new Bench("A"))
+            {
+                bench.Start();
+                bench.Engine.Quiet = 300;
+                int scans = bench.Hardware.Scans;
+                bench.Engine.Woke();
+                bench.Engine.Search(20);
+                bench.Engine.Refresh();
+                Thread.Sleep(150);
+                check("nothing is asked right after sleep", bench.Hardware.Scans, scans);
+                check("screens are read once they had time to wake", bench.Wait(() => bench.Hardware.Scans > scans) ? 1 : 0, 1);
             }
         }
 

@@ -93,7 +93,7 @@ namespace LetThereBeLight
         public void Quit() => Ui(Application.Exit);
         public void Open() => Ui(() => { if (!flyout.Visible) flyout.Popup(Anchor()); });
 
-        void OnDisplays(object s, EventArgs e) => engine.Refresh(1500);
+        void OnDisplays(object s, EventArgs e) => engine.Search(1500);
         void OnPower(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Ui(() => { auto.Forget(); engine.Woke(); }); }
         void OnPreference(object s, UserPreferenceChangedEventArgs e) => Ui(() => { if (light != Settings.Light || barLight != Settings.TaskbarLight) Settings.Announce(); });
 

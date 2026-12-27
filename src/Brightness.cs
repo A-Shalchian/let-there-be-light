@@ -50,14 +50,15 @@ namespace LetThereBeLight
         readonly WriteQueue pending = new WriteQueue();
         readonly Dictionary<string, long> touched = new Dictionary<string, long>();
         readonly Stopwatch clock = Stopwatch.StartNew();
-        readonly Timer delayed;
+        readonly Timer delayed, retry;
         List<Display> displays = new List<Display>();
         readonly Dictionary<string, Display> known = new Dictionary<string, Display>();
         readonly Hardware hardware;
         internal int[] Retries = { 3000, 10000, 30000 };
         internal int Quiet = 5000;
         int failures;
-        long quietUntil;
+        bool retrying;
+        long quietUntil, planned;
         volatile bool stop;
         volatile bool wantRefresh = true;
         long lastRefresh = -100000;
@@ -68,7 +69,14 @@ namespace LetThereBeLight
         public Engine(Hardware hardware = null)
         {
             this.hardware = hardware ?? new Hardware();
-            delayed = new Timer(_ => { wantRefresh = true; signal.Set(); }, null, Timeout.Infinite, Timeout.Infinite);
+            delayed = new Timer(_ => ScanNow(), null, Timeout.Infinite, Timeout.Infinite);
+            retry = new Timer(_ => { lock (gate) retrying = false; ScanNow(); }, null, Timeout.Infinite, Timeout.Infinite);
+        }
+
+        void ScanNow()
+        {
+            wantRefresh = true;
+            signal.Set();
         }
 
         public void Start()
@@ -100,21 +108,51 @@ namespace LetThereBeLight
 
         public void Refresh(int delayMs = 0)
         {
-            long quiet = Interlocked.Read(ref quietUntil) - clock.ElapsedMilliseconds;
-            delayed.Change(Math.Max(delayMs, quiet), Timeout.Infinite);
+            lock (gate)
+            {
+                long now = clock.ElapsedMilliseconds, due = Math.Max(now + delayMs, quietUntil);
+                if (due <= now) ScanNow();
+                else if (due > planned)
+                {
+                    planned = due;
+                    delayed.Change(due - now, Timeout.Infinite);
+                }
+            }
         }
 
         public void Woke()
         {
-            Interlocked.Exchange(ref quietUntil, clock.ElapsedMilliseconds + Quiet);
-            failures = 0;
-            Refresh();
+            lock (gate) quietUntil = clock.ElapsedMilliseconds + Quiet;
+            Search();
         }
 
-        public void Search()
+        public void Search(int delayMs = 0)
         {
-            failures = 0;
-            Refresh();
+            lock (gate)
+            {
+                failures = 0;
+                retrying = false;
+                retry.Change(Timeout.Infinite, Timeout.Infinite);
+            }
+            Refresh(delayMs);
+        }
+
+        void PlanRetry(bool complete)
+        {
+            lock (gate)
+            {
+                if (complete)
+                {
+                    failures = 0;
+                    retrying = false;
+                    retry.Change(Timeout.Infinite, Timeout.Infinite);
+                }
+                else if (!retrying && failures < Retries.Length)
+                {
+                    retrying = true;
+                    retry.Change(Math.Max(Retries[failures++], quietUntil - clock.ElapsedMilliseconds), Timeout.Infinite);
+                }
+            }
         }
 
         public void RefreshIfStale()
@@ -133,8 +171,7 @@ namespace LetThereBeLight
                     wantRefresh = false;
                     bool complete = false;
                     try { complete = Scan(); } catch (Exception e) { Debug.WriteLine(e); }
-                    if (complete) failures = 0;
-                    else if (failures < Retries.Length) Refresh(Retries[failures++]);
+                    PlanRetry(complete);
                     Changed?.Invoke();
                 }
                 try { while (!stop && WriteNext()) { } }
