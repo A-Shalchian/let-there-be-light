@@ -9,11 +9,17 @@ function Show($when) {
     "$when | exe $(Test-Path $exe) | start menu $(Test-Path $link) | startup $([bool](Get-ItemProperty $run).LetThereBeLight) | uninstall entry $(Test-Path $entry) | running $running"
 }
 function Invoke-App($path, $arguments) { (Start-Process $path $arguments -PassThru).WaitForExit(20000) | Out-Null }
+$saved = "$env:APPDATA\LetThereBeLight\settings.ini"
+$keep = if (Test-Path $saved) { Get-Content $saved -Raw }
 $report = @(
     Invoke-App $setup '/S'; Start-Sleep 2; Show 'installed'
     Invoke-App $exe '--uninstall /S'; Start-Sleep 4; Show 'removed'
     "folder left behind: $(Test-Path $folder)"
+    if ($keep) { New-Item -ItemType Directory -Force (Split-Path $saved) | Out-Null; [IO.File]::WriteAllText($saved, $keep) }
     Invoke-App $setup '/S'; Start-Sleep 2; Show 'reinstalled'
+    Set-ItemProperty $run LetThereBeLight 'x'; Remove-ItemProperty $run LetThereBeLight
+    Invoke-App $setup '/S'; Start-Sleep 2; Show 'upgrade keeps startup off'
+    Set-ItemProperty $run LetThereBeLight "`"$exe`" --tray"
     "startup command: $((Get-ItemProperty $run).LetThereBeLight)"
 )
 $report | Tee-Object "$PSScriptRoot\..\build\install.txt"

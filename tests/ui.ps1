@@ -1,5 +1,7 @@
 param([string]$Exe = "$PSScriptRoot\..\build\LetThereBeLight.exe", [string]$Out = "$PSScriptRoot\..\build")
 $ErrorActionPreference = 'Stop'
+$script:bad = 0
+function Test-Value($what, $got, $want) { if ("$got" -ne "$want") { $script:bad++ }; "$(if ("$got" -eq "$want") { 'PASS' } else { 'FAIL' }) $what got $got want $want" }
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.Drawing; using System.Runtime.InteropServices; using System.Text; using System.Collections.Generic;
 public static class W {
@@ -44,36 +46,38 @@ try {
     "scale $([math]::Round($state.s, 2)), window $($r.Rt - $r.L)x$($r.B - $r.T)"
     $row = 16 + 90 + 40
     Send-At 0x201 1 147 $row; Send-At 0x202 0 147 $row; Start-Sleep -Milliseconds 700
-    "click row 2 at 50%: external $([W]::External()), laptop $(& $panel)"
+    Test-Value 'click second row' $([W]::External()) 50
     $drag = [Diagnostics.Stopwatch]::StartNew()
     Send-At 0x201 1 60 $row
     for ($i = 0; $i -lt 60; $i++) { Send-At 0x200 1 (60 + $i * 2) $row }
     Send-At 0x202 0 178 $row
     "drag: $([math]::Round($drag.ElapsedMilliseconds / 60, 1)) ms per frame"
     Start-Sleep -Milliseconds 700
-    "drag end expected 64: external $([W]::External())"
+    Test-Value 'end of drag' $([W]::External()) 64
     [void][W]::GetWindowRect($h, [ref]$r)
     [W]::Send($h, 0x20A, (120 -shl 16), $r.L + 196 * $state.s, $r.T + ($row + 26) * $state.s); Start-Sleep -Milliseconds 600
-    "scroll up expected 69: external $([W]::External())"
+    Test-Value 'one scroll notch' $([W]::External()) 69
+    for ($i = 0; $i -lt 8; $i++) { [W]::Send($h, 0x20A, (15 -shl 16), $r.L + 196 * $state.s, $r.T + ($row + 26) * $state.s) }; Start-Sleep -Milliseconds 600
+    Test-Value 'eight small touchpad steps are one notch' $([W]::External()) 74
     Send-At 0x201 1 147 56; Send-At 0x202 0 147 56; Start-Sleep -Milliseconds 900
-    "all at 50%: external $([W]::External()), laptop $(& $panel)"
+    Test-Value 'all, external' $([W]::External()) 50; Test-Value 'all, laptop' $(& $panel) 50
     Add-Type -AssemblyName System.Drawing
     [void][W]::GetWindowRect($h, [ref]$r)
     $shot = New-Object Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T)
     $g = [Drawing.Graphics]::FromImage($shot); $g.CopyFromScreen($r.L, $r.T, 0, 0, $shot.Size); $g.Dispose(); $shot.Save("$Out\live.png"); $shot.Dispose()
     Send-At 0x201 1 30 306; Send-At 0x202 0 30 306; Start-Sleep -Milliseconds 700
-    "auto switched on in daytime, should not move: external $([W]::External()), laptop $(& $panel)"
+    Test-Value 'auto on does not jump, external' $([W]::External()) 50; Test-Value 'auto on does not jump, laptop' $(& $panel) 50
     Send-At 0x201 1 30 306; Send-At 0x202 0 30 306; Start-Sleep -Milliseconds 300
     Send-At 0x201 1 316 306; Start-Sleep -Milliseconds 1200
     $settings = [W]::Find($app.Id, 'Let There Be Light settings')
-    "settings open: $([W]::IsWindowVisible($settings)), panel closed: $(-not [W]::IsWindowVisible($h))"
+    Test-Value 'settings open' $([W]::IsWindowVisible($settings)) True; Test-Value 'panel closed' $([W]::IsWindowVisible($h)) False
     [void][W]::GetWindowRect($settings, [ref]$r)
     $shot = New-Object Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T)
     $g = [Drawing.Graphics]::FromImage($shot); $dc = $g.GetHdc(); [void][W]::PrintWindow($settings, $dc, 2); $g.ReleaseHdc($dc); $g.Dispose()
     $shot.Save("$Out\settings.png"); $shot.Dispose()
     "settings window $($r.Rt - $r.L)x$($r.B - $r.T) at $($r.L),$($r.T)"
     [void][W]::SendMessage($settings, 0x10, [IntPtr]0, [IntPtr]0); Start-Sleep -Milliseconds 400
-    "alive after closing settings: $(-not $app.HasExited)"
+    Test-Value 'still running after settings closed' $(-not $app.HasExited) True
 }
 finally {
     $app.Refresh(); $cpu = $app.TotalProcessorTime; Start-Sleep 5; $app.Refresh()
@@ -84,3 +88,5 @@ finally {
     Start-Sleep -Milliseconds 300
     "restored: external $([W]::External($before.External)), laptop $(& $panel)"
 }
+"failed checks: $bad"
+exit $bad
