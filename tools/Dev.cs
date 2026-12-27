@@ -1094,7 +1094,15 @@ namespace LetThereBeLight
                 boxes[1].Focus();
                 boxes[0].Focus();
                 yes("the old name typed back is not stored", Settings.ScreenName("b") == null);
+                boxes[1].Focus();
+                boxes[1].Text = "Unplugged";
+                Fake(engine, Screen(id, "LG", true, 40), Screen("c", "NEW", true, 10), Screen("d", "NEWER", true, 10));
+                window.ShowScreens();
+                yes("unplugging a screen while typing its name is safe", All(window).OfType<TextBox>().Count() == 3 && Settings.ScreenName("b") == "Unplugged");
+                All(window).OfType<TextBox>().Last().Text = "Closed";
                 window.Close();
+                yes("closing the window keeps a typed name", Settings.ScreenName("d") == "Closed");
+                foreach (string other in new[] { "b", "d" }) Settings.Rename(other, "");
             }
             Settings.Rename(id, "");
             yes("a cleared name is gone", Settings.ScreenName(id) == null);

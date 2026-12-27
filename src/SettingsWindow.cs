@@ -33,7 +33,7 @@ namespace LetThereBeLight
         readonly List<Stepper> times = new List<Stepper>();
         readonly List<Panel> pages = new List<Panel>();
         readonly List<ScreenRow> rows = new List<ScreenRow>();
-        bool copying;
+        bool building, copying;
         Panel list;
         Words none;
         Control into;
@@ -203,12 +203,16 @@ namespace LetThereBeLight
             catch (ExternalException) { return false; }
         }
 
+        // Removing a row that is being typed in saves its name, and saving calls this again.
         public void ShowScreens()
         {
+            if (building) return;
             var screens = Screens.List(engine);
             if (!rows.Select(r => r.Id).SequenceEqual(screens.Select(d => d.Id)))
             {
+                building = true;
                 foreach (var r in rows) r.Dispose();
+                building = false;
                 rows.Clear();
                 list.AutoScrollPosition = Point.Empty;
                 for (int i = 0; i < screens.Count; i++)
