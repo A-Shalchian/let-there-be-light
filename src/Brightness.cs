@@ -90,7 +90,7 @@ namespace LetThereBeLight
         readonly Dictionary<string, int> tries = new Dictionary<string, int>();
         readonly HashSet<string> dead = new HashSet<string>();
         readonly Dictionary<string, Limits> limits = new Dictionary<string, Limits>();
-        readonly HashSet<string> returning = new HashSet<string>(), restored = new HashSet<string>();
+        readonly HashSet<string> returning = new HashSet<string>();
         HashSet<string> leave = new HashSet<string>();
         bool putBack, asleep;
         readonly Hardware hardware;
@@ -226,18 +226,17 @@ namespace LetThereBeLight
             }
         }
 
-        // A display change can start a scan before Windows says the PC is awake, so screens are expected back from here on.
+        // What a monitor says while the screens are off is not remembered, or a level it already forgot would replace the real one.
         public void Slept()
         {
             lock (gate)
             {
                 asleep = true;
-                restored.Clear();
                 Expect();
             }
         }
 
-        void Expect() => returning.UnionWith(known.Where(k => !k.Value.Internal && !restored.Contains(k.Key)).Select(k => k.Key));
+        void Expect() => returning.UnionWith(known.Where(k => !k.Value.Internal).Select(k => k.Key));
 
         public void Woke()
         {
@@ -245,7 +244,6 @@ namespace LetThereBeLight
             {
                 quietUntil = clock.ElapsedMilliseconds + Quiet;
                 Expect();
-                restored.Clear();
                 asleep = false;
             }
             Search();
@@ -381,19 +379,22 @@ namespace LetThereBeLight
         bool Resend(Display d, Display last)
         {
             if (!Send(d, LimitsOf(d.Id).Within(last.Raw, last.Max))) return false;
-            lock (gate)
-            {
-                returning.Remove(d.Id);
-                if (asleep) restored.Add(d.Id);
-            }
+            lock (gate) returning.Remove(d.Id);
             return true;
         }
 
-        void Return(Display d, Display last)
+        bool Returned(Display d, Display last)
         {
             lock (gate)
-                if (!returning.Remove(d.Id) || !putBack || leave.Contains(d.Id) || pending.Holds(d.Id)) return;
-            if (!d.Internal && d.Max == last.Max && d.Raw != LimitsOf(d.Id).Within(last.Raw, last.Max)) Resend(d, last);
+            {
+                if (!returning.Contains(d.Id)) return true;
+                bool ours = putBack && !d.Internal && d.Max == last.Max && !leave.Contains(d.Id) && !pending.Holds(d.Id);
+                if (ours && asleep) return false;
+                returning.Remove(d.Id);
+                if (!ours) return true;
+            }
+            if (d.Raw != LimitsOf(d.Id).Within(last.Raw, last.Max)) Resend(d, last);
+            return true;
         }
 
         HashSet<string> Scan()
@@ -439,10 +440,10 @@ namespace LetThereBeLight
                     if (panel) { d.Raw = (uint)level; d.Ok = true; }
                     if (panel || (!d.Internal && Read(d)))
                     {
-                        if (last != null) Return(d, last);
+                        bool settled = last == null || Returned(d, last);
                         d.Value = LimitsOf(key).ToSlider(d.Raw, d.Max, last?.Value);
                         dead.Remove(key);
-                        lock (gate) known[key] = new Display { Internal = d.Internal, Max = d.Max, Value = d.Value, Raw = d.Raw };
+                        if (settled) lock (gate) known[key] = new Display { Internal = d.Internal, Max = d.Max, Value = d.Value, Raw = d.Raw };
                         continue;
                     }
                     missing.Add(key);

@@ -55,6 +55,7 @@ namespace LetThereBeLight
         readonly Flyout flyout;
         readonly Hotkeys hotkeys = new Hotkeys();
         readonly BrightnessKeys keys;
+        readonly Wake wake;
         readonly LevelBar levelBar = new LevelBar();
         SettingsWindow window;
         readonly MouseProc hookProc;
@@ -70,6 +71,9 @@ namespace LetThereBeLight
             var force = flyout.Handle;
             keys = new BrightnessKeys(engine, auto, Ui);
             keys.Moved += () => { flyout.Sync(); window?.ShowScreens(); Tip(); };
+            wake = new Wake(Ui);
+            wake.Slept += () => { keys.Calm(); engine.Slept(); };
+            wake.Woke += () => { keys.Calm(); auto.Forget(); engine.Woke(); };
             hookProc = OnMouse;
             PaintIcon();
             icon.Text = "Let There Be Light";
@@ -113,9 +117,8 @@ namespace LetThereBeLight
 
         void OnPower(object s, PowerModeChangedEventArgs e)
         {
-            keys.Calm();
-            if (e.Mode == PowerModes.Suspend) engine.Slept();
-            if (e.Mode == PowerModes.Resume) Ui(() => { auto.Forget(); engine.Woke(); });
+            if (e.Mode == PowerModes.Suspend) Ui(wake.Suspend);
+            if (e.Mode == PowerModes.Resume) Ui(wake.Resume);
         }
         void OnPreference(object s, UserPreferenceChangedEventArgs e) => Ui(() => { if (light != Settings.Light || barLight != Settings.TaskbarLight) Settings.Announce(); });
 
@@ -252,6 +255,7 @@ namespace LetThereBeLight
             Settings.Flush();
             hotkeys.Dispose();
             keys.Dispose();
+            wake.Dispose();
             levelBar.Dispose();
             auto.Dispose();
             icon.Visible = false;

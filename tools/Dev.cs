@@ -411,6 +411,7 @@ namespace LetThereBeLight
             TestLimits(yes);
             TestBrightnessKeys(yes);
             TestPanelWatch(yes);
+            TestWake(yes);
             TestReport(yes);
             TestKeyboard(yes);
             Directory.Delete(Settings.Folder, true);
@@ -885,11 +886,14 @@ namespace LetThereBeLight
                 bench.Engine.Slept();
                 hardware.Level["A"] = 255;
                 bench.Scan();
-                check("a search before windows says it is awake puts it back too", hardware.Level["A"], 200);
-                hardware.Level["A"] = 90;
+                check("nothing is written while the screens are off", hardware.Level["A"], 255);
+                int before = writes("A");
                 bench.Engine.Woke();
-                Thread.Sleep(400);
-                check("the same wake does not write twice", hardware.Level["A"], 90);
+                check("the level still comes back after that", bench.Wait(() => hardware.Level["A"] == 200) ? 200 : hardware.Level["A"], 200);
+                Thread.Sleep(300);
+                check("the same wake does not write twice", writes("A") - before, 1);
+                hardware.Level["A"] = 90;
+                bench.Scan();
 
                 bench.Engine.Slept();
                 bench.Scan();
@@ -1577,6 +1581,69 @@ namespace LetThereBeLight
             lock (typeof(PanelWatch).GetField("turn", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(good)) Console.WriteLine("watcher runs on this PC: " + good.Running);
             good.Want(false);
             yes("the watcher stops", wait(() => !good.Running));
+        }
+
+        static void TestWake(Action<string, bool> yes)
+        {
+            Func<Action<Wake>, string> tell = script =>
+            {
+                string log = "";
+                using (var wake = new Wake(a => { }))
+                {
+                    wake.Slept += () => log += "s";
+                    wake.Woke += () => log += "w";
+                    script(wake);
+                }
+                return log;
+            };
+            yes("the first state is no wake", tell(w => w.Show(Wake.On)) == "");
+            yes("starting with the screens off is no wake", tell(w => w.Show(Wake.Off)) == "s");
+            yes("off then on is a wake", tell(w => { w.Show(Wake.On); w.Show(Wake.Off); w.Show(Wake.On); }) == "sw");
+            yes("every sleep has its own wake", tell(w => { w.Show(Wake.On); for (int i = 0; i < 2; i++) { w.Show(Wake.Off); w.Show(Wake.On); } }) == "swsw");
+            yes("a late resume message is the same wake", tell(w => { w.Show(Wake.Off); w.Show(Wake.On); w.Resume(); }) == "sw");
+            yes("a resume message alone is a wake", tell(w => { w.Show(Wake.On); w.Resume(); }) == "w");
+            yes("a resume message works when windows tells nothing about the screens", tell(w => { w.Suspend(); w.Resume(); w.Suspend(); w.Resume(); }) == "swsw");
+            yes("dimmed then on is no wake", tell(w => { w.Show(Wake.On); w.Show(Wake.Dimmed); w.Show(Wake.On); }) == "");
+            yes("dimmed then off then on is one wake", tell(w => { w.Show(Wake.Dimmed); w.Show(Wake.Off); w.Show(Wake.Dimmed); w.Show(Wake.On); }) == "sw");
+            foreach (string order in new[] { "0srO", "0sOr", "s0rO", "s0Or", "srO" })
+                yes("both sources make one wake, " + order, tell(w =>
+                {
+                    w.Show(Wake.On);
+                    foreach (char step in order)
+                        if (step == 's') w.Suspend(); else if (step == 'r') w.Resume(); else w.Show(step == '0' ? Wake.Off : Wake.On);
+                }) == "sw");
+            yes("a sleep after an unpaid resume message still wakes", tell(w => { w.Show(Wake.Off); w.Show(Wake.On); w.Suspend(); w.Resume(); }) == "swsw");
+
+            Settings.BrightnessKeys = false;
+            var todo = new ConcurrentQueue<Action>();
+            using (var bench = new Bench("A"))
+            using (var wake = new Wake(todo.Enqueue))
+            {
+                var hardware = bench.Hardware;
+                int woke = 0;
+                Func<bool> told = () => { while (todo.TryDequeue(out var next)) next(); return wake.Heard; };
+                wake.Slept += bench.Engine.Slept;
+                wake.Woke += () => { woke++; bench.Engine.Woke(); };
+                yes("windows tells the state of the screens with the keys switched off", bench.Wait(told, 8000) && woke == 0);
+                bench.Engine.PutBack(true, new HashSet<string>());
+                bench.Engine.Quiet = 400;
+                bench.Start();
+                wake.Show(Wake.Off);
+                hardware.Level["A"] = 100;
+                int scans = hardware.Scans;
+                var since = Stopwatch.StartNew();
+                wake.Show(Wake.On);
+                Thread.Sleep(250);
+                wake.Resume();
+                yes("the wait after waking holds", hardware.Scans == scans);
+                yes("a wake puts the level back with the keys switched off", bench.Wait(() => hardware.Level["A"] == 70));
+                yes("a late resume message does not start the wait again", since.ElapsedMilliseconds < 620);
+                Thread.Sleep(500);
+                yes("one wake is one search with one write", hardware.Scans == scans + 1 && hardware.Writes.Count == 1);
+            }
+            Settings.BrightnessKeys = true;
+            for (int i = 0; i < 50; i++) new Wake(a => a()).Dispose();
+            yes("quitting while windows calls is safe", true);
         }
 
         static void TestReport(Action<string, bool> yes)

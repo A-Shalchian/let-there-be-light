@@ -162,10 +162,8 @@ namespace LetThereBeLight
         public event Action Power;
         public event Action<bool> Display;
 
-        static readonly Guid display = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");
         static readonly Guid[] causes =
         {
-            display,
             new Guid("5d3e9a59-e9d5-4b00-a6bd-ff34ff516548"),
             new Guid("e00958c0-c213-4ace-ac77-fecced2eeea5"),
             new Guid("550e8400-e29b-41d4-a716-446655440000"),
@@ -173,12 +171,9 @@ namespace LetThereBeLight
 
         internal string Query = "SELECT * FROM WmiMonitorBrightnessEvent";
         readonly object turn = new object();
-        readonly List<IntPtr> notices = new List<IntPtr>();
-        readonly PowerProc onPower;
+        readonly List<PowerNotice> notices = new List<PowerNotice>();
         volatile ManagementEventWatcher watcher;
         volatile bool wanted;
-
-        public PanelWatch() => onPower = OnPower;
 
         public bool Running => watcher != null;
 
@@ -206,7 +201,9 @@ namespace LetThereBeLight
                 fresh.EventArrived += OnEvent;
                 fresh.Stopped += (s, e) => ThreadPool.QueueUserWorkItem(_ => { lock (turn) if (watcher == s) End(); });
                 watcher = fresh;
-                if (causes.Count(Follow) < 3) { End(); return; }
+                notices.Add(new PowerNotice(PowerNotice.Screens, state => Display?.Invoke(state == Wake.On)));
+                notices.AddRange(causes.Select(cause => new PowerNotice(cause, _ => Power?.Invoke())));
+                if (notices.Count(n => n.Works) < 3) { End(); return; }
                 fresh.Start();
             }
             catch (Exception e) when (e is ManagementException || e is COMException || e is UnauthorizedAccessException)
@@ -216,20 +213,11 @@ namespace LetThereBeLight
             }
         }
 
-        bool Follow(Guid cause)
-        {
-            var to = new PowerCallback { Proc = onPower };
-            const int callback = 2;
-            if (PowerSettingRegisterNotification(ref cause, callback, ref to, out IntPtr notice) != 0) return false;
-            notices.Add(notice);
-            return true;
-        }
-
         void End()
         {
             var old = watcher;
             watcher = null;
-            foreach (var notice in notices) PowerSettingUnregisterNotification(notice);
+            foreach (var notice in notices) notice.Dispose();
             notices.Clear();
             try
             {
@@ -248,23 +236,5 @@ namespace LetThereBeLight
             }
             catch (ManagementException x) { Debug.WriteLine(x); }
         }
-
-        int OnPower(IntPtr context, int kind, IntPtr setting)
-        {
-            const int changed = 0x8013, header = 20;
-            if (kind != changed || setting == IntPtr.Zero) return 0;
-            var cause = (Guid)Marshal.PtrToStructure(setting, typeof(Guid));
-            if (cause == display) Display?.Invoke(Marshal.ReadInt32(setting, header) == 1);
-            else Power?.Invoke();
-            return 0;
-        }
-
-        delegate int PowerProc(IntPtr context, int kind, IntPtr setting);
-
-        [StructLayout(LayoutKind.Sequential)]
-        struct PowerCallback { public PowerProc Proc; public IntPtr Context; }
-
-        [DllImport("powrprof.dll")] static extern int PowerSettingRegisterNotification(ref Guid setting, int flags, ref PowerCallback to, out IntPtr notice);
-        [DllImport("powrprof.dll")] static extern int PowerSettingUnregisterNotification(IntPtr notice);
     }
 }
