@@ -282,6 +282,7 @@ namespace LetThereBeLight
             KeepsLastValue(check);
             ReachesEveryScreen(check);
             KeepsSkippedScreen(check);
+            KeepsLaptop(check);
             return bad;
         }
 
@@ -391,6 +392,21 @@ namespace LetThereBeLight
                 bench.Hardware.Silent.Add("A");
                 bench.Scan();
                 check("a screen that comes back silent keeps its slider", bench.Value("A"), 70);
+            }
+        }
+
+        static void KeepsLaptop(Action<string, double, double> check)
+        {
+            using (var bench = new Bench("A", "LAPTOP"))
+            {
+                bench.Hardware.Panel["LAPTOP"] = 55;
+                bench.Start();
+                bench.Hardware.Panel.Clear();
+                bench.Scan();
+                check("laptop slider stays when windows does not answer", bench.Value("LAPTOP"), 55);
+                check("laptop is still a laptop", bench.Engine.Snapshot().Count(d => d.Internal && d.Name == "Laptop"), 1);
+                bench.Hardware.Panel["LAPTOP"] = 20;
+                check("laptop is read again", bench.Wait(() => bench.Value("LAPTOP") == 20) ? 20 : -1, 20);
             }
         }
 

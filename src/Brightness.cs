@@ -195,21 +195,15 @@ namespace LetThereBeLight
                 {
                     string key = i < keys.Count ? keys[i] : h + ":" + i;
                     var d = new Display { Id = key, Handle = handles[i] };
-                    if (levels.TryGetValue(key, out int level))
+                    known.TryGetValue(key, out var last);
+                    bool panel = levels.TryGetValue(key, out int level);
+                    d.Internal = panel || last?.Internal == true;
+                    d.Name = d.Internal ? "Laptop" : names.TryGetValue(key, out string n) ? n : "Monitor";
+                    if (panel) { d.Value = level; d.Ok = true; }
+                    else if (d.Internal || !Read(d))
                     {
-                        d.Internal = true;
-                        d.Name = "Laptop";
-                        d.Value = level;
-                        d.Ok = true;
-                    }
-                    else
-                    {
-                        d.Name = names.TryGetValue(key, out string n) ? n : "Monitor";
-                        if (!Read(d))
-                        {
-                            complete = false;
-                            if (known.TryGetValue(key, out var last) && !last.Internal) { d.Max = last.Max; d.Value = last.Value; d.Ok = true; }
-                        }
+                        complete = false;
+                        if (last != null) { d.Max = last.Max; d.Value = last.Value; d.Ok = true; }
                     }
                     found.Add(d);
                 }
@@ -268,7 +262,7 @@ namespace LetThereBeLight
     class Hardware
     {
         public static readonly IntPtr None = new IntPtr(-1);
-        readonly Dictionary<string, ManagementObject> panels = new Dictionary<string, ManagementObject>();
+        Dictionary<string, ManagementObject> panels = new Dictionary<string, ManagementObject>();
 
         public virtual List<IntPtr> Monitors() => Native.Monitors();
         public virtual List<string> Keys(IntPtr monitor) => Native.Keys(monitor);
@@ -323,10 +317,12 @@ namespace LetThereBeLight
             var map = new Dictionary<string, int>();
             Query("SELECT InstanceName, CurrentBrightness FROM WmiMonitorBrightness WHERE Active = TRUE",
                 o => map[Clean(o["InstanceName"])] = (byte)o["CurrentBrightness"]);
-            foreach (var p in panels.Values) p.Dispose();
-            panels.Clear();
+            var fresh = new Dictionary<string, ManagementObject>();
             if (map.Count > 0)
-                Query("SELECT * FROM WmiMonitorBrightnessMethods WHERE Active = TRUE", o => panels[Clean(o["InstanceName"])] = (ManagementObject)o.Clone());
+                Query("SELECT * FROM WmiMonitorBrightnessMethods WHERE Active = TRUE", o => fresh[Clean(o["InstanceName"])] = (ManagementObject)o.Clone());
+            if (fresh.Count == 0) return map;
+            foreach (var p in panels.Values) p.Dispose();
+            panels = fresh;
             return map;
         }
 
