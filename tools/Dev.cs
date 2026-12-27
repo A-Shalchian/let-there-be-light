@@ -13,11 +13,14 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
+using Timer = System.Threading.Timer;
 
 namespace LetThereBeLight
 {
     static class Dev
     {
+        [STAThread]
         static int Main(string[] args)
         {
             switch (args[0])
@@ -28,6 +31,7 @@ namespace LetThereBeLight
                 case "tray": TraySheet(args[1]); return 0;
                 case "web": Web(args[1]); return 0;
                 case "demo": Demo(int.Parse(args[1]), int.Parse(args[2])); return 0;
+                case "windows": WindowSheet(args[1]); return 0;
                 case "selftest": return SelfTest();
                 case "autotest": return AutoTest();
                 case "helper": return Helper(args[1] == "stubborn");
@@ -53,6 +57,51 @@ namespace LetThereBeLight
                         bmp.Save(Path.Combine(folder, d.Name.ToLowerInvariant() + (light ? "-light" : "-dark") + ".png"), ImageFormat.Png);
             }
         }
+
+        static void Hide()
+        {
+            SetThreadDesktop(CreateDesktop("LightDev" + Process.GetCurrentProcess().Id, null, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero));
+            Settings.Use(Path.Combine(Path.GetTempPath(), "LightDev" + Process.GetCurrentProcess().Id));
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+        }
+
+        static void WindowSheet(string folder)
+        {
+            Hide();
+            Directory.CreateDirectory(folder);
+            foreach (string look in new[] { "dark", "light" })
+            {
+                Settings.Look = look;
+                Designs.Dress(look == "light");
+                foreach (float scale in new[] { 1f, 1.5f })
+                    using (var engine = new Engine())
+                    using (var window = new SettingsWindow(engine, new Rectangle(0, 0, 4000, 4000), scale))
+                    {
+                        window.Show();
+                        for (int page = 0; page < SettingsWindow.Tabs.Length; page++)
+                        {
+                            window.Open(page);
+                            Snap(window, Path.Combine(folder, "settings-" + SettingsWindow.Tabs[page].ToLowerInvariant() + "-" + look + "-" + scale * 100 + ".png"));
+                        }
+                        window.Close();
+                    }
+            }
+            Directory.Delete(Settings.Folder, true);
+        }
+
+        static void Snap(Form window, string path)
+        {
+            Application.DoEvents();
+            using (var bmp = new Bitmap(window.Width, window.Height))
+            {
+                window.DrawToBitmap(bmp, new Rectangle(Point.Empty, window.Size));
+                bmp.Save(path, ImageFormat.Png);
+            }
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateDesktop(string name, string device, IntPtr mode, int flags, uint access, IntPtr security);
+        [DllImport("user32.dll")] static extern bool SetThreadDesktop(IntPtr desktop);
 
         static void LogoSheet(string path, string tray)
         {
@@ -632,7 +681,7 @@ namespace LetThereBeLight
             string saved = Settings.Folder;
             WithPersianFolder(folder =>
             {
-                Settings.Folder = folder;
+                Settings.Use(folder);
                 Settings.Auto = true;
                 foreach (var id in new[] { "A", "B" }) Settings.SetLevels(id, 40, 40);
                 using (var bench = new Bench("A", "B"))
@@ -689,7 +738,7 @@ namespace LetThereBeLight
                     check("auto works again after one good write", pump(() => hardware.Level["A"] == 60, 3000) ? 60 : -1, 60);
                 }
             });
-            Settings.Folder = saved;
+            Settings.Use(saved);
         }
 
         sealed class Bench : IDisposable

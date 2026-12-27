@@ -21,10 +21,13 @@ namespace LetThereBeLight
 
     sealed class SettingsWindow : Form
     {
-        const int Wide = 760, High = 742, Left0 = 28;
+        const int Wide = 760, High = 670, Left0 = 28, PageTop = 60, PageHigh = 546;
+        public static readonly string[] Tabs = { "Style", "Brightness" };
         readonly float s;
         readonly Engine engine;
         readonly List<Stepper> times = new List<Stepper>();
+        readonly List<Panel> pages = new List<Panel>();
+        Control into;
 
         public SettingsWindow(Engine engine, Rectangle area, float scale)
         {
@@ -52,8 +55,29 @@ namespace LetThereBeLight
 
         void Build()
         {
-            Heading("Theme", 20);
-            var themes = Group(Left0, 50, 706, 348);
+            into = this;
+            var bar = Group(Left0, 16, Tabs.Length * 112, 34);
+            for (int i = 0; i < Tabs.Length; i++)
+            {
+                var page = Group(0, PageTop, Wide, PageHigh);
+                page.Visible = i == 0;
+                pages.Add(page);
+                var tab = new Segment { Text = Tabs[i], Bounds = R(i * 112, 0, 112, 34), Checked = i == 0, Px = P(13) };
+                tab.CheckedChanged += (o, e) => page.Visible = tab.Checked;
+                bar.Controls.Add(tab);
+            }
+            into = pages[0];
+            LookPage();
+            into = pages[1];
+            BrightnessPage();
+            into = this;
+            Footer();
+        }
+
+        void LookPage()
+        {
+            Heading("Theme", 8);
+            var themes = Group(Left0, 38, 706, 348);
             for (int i = 0; i < Designs.All.Length; i++)
             {
                 var d = Designs.All[i];
@@ -62,8 +86,8 @@ namespace LetThereBeLight
                 themes.Controls.Add(card);
             }
 
-            Row("Look", "Auto follows the Windows light or dark setting.", 418, 440);
-            var looks = Group(494, 420, 240, 34);
+            Row("Look", "Auto follows the Windows light or dark setting.", 404, 440);
+            var looks = Group(494, 406, 240, 34);
             string[] names = { "Auto", "Light", "Dark" };
             for (int i = 0; i < 3; i++)
             {
@@ -73,15 +97,8 @@ namespace LetThereBeLight
                 looks.Controls.Add(pick);
             }
 
-            Row("Auto brightness", "Fades between a day level and a night level. Move a slider any time and it remembers.", 474);
-            var auto = new Switch { AccessibleName = "Auto brightness", Bounds = R(690, 480, 44, 24), Checked = Settings.Auto };
-            auto.CheckedChanged += (o, e) => { Settings.Auto = auto.Checked; foreach (var t in times) t.Enabled = auto.Checked; };
-            Controls.Add(auto);
-            Time("Day starts", Left0, 520, Settings.Day, v => Settings.Day = v);
-            Time("Night starts", 280, 520, Settings.Night, v => Settings.Night = v);
-
-            Heading("Tray icon", 572);
-            var icons = Group(Left0 - 4, 600, 712, 44);
+            Heading("Tray icon", 460);
+            var icons = Group(Left0 - 4, 490, 712, 44);
             for (int i = 0; i < Logos.All.Length; i++)
             {
                 var logo = Logos.All[i];
@@ -89,15 +106,28 @@ namespace LetThereBeLight
                 pick.CheckedChanged += (o, e) => { if (pick.Checked) Settings.Icon = logo.Name; };
                 icons.Controls.Add(pick);
             }
+        }
 
-            Row("Start with Windows", null, 664);
-            var login = new Switch { AccessibleName = "Start with Windows", Bounds = R(690, 662, 44, 24), Checked = Settings.AtLogin };
+        void BrightnessPage()
+        {
+            Row("Auto brightness", "Fades between a day level and a night level. Move a slider any time and it remembers.", 8);
+            var auto = new Switch { AccessibleName = "Auto brightness", Bounds = R(690, 14, 44, 24), Checked = Settings.Auto };
+            auto.CheckedChanged += (o, e) => { Settings.Auto = auto.Checked; foreach (var t in times) t.Enabled = auto.Checked; };
+            into.Controls.Add(auto);
+            Time("Day starts", Left0, 58, Settings.Day, v => Settings.Day = v);
+            Time("Night starts", 280, 58, Settings.Night, v => Settings.Night = v);
+        }
+
+        void Footer()
+        {
+            Heading("Start with Windows", 624, 160);
+            var login = new Switch { AccessibleName = "Start with Windows", Bounds = R(200, 624, 44, 24), Checked = Settings.AtLogin };
             login.CheckedChanged += (o, e) => Settings.AtLogin = login.Checked;
             Controls.Add(login);
 
-            var find = new Push { Text = "Find screens again", Bounds = R(Left0, 698, 158, 32), Px = P(13) };
+            var find = new Push { Text = "Find screens again", Bounds = R(446, 620, 158, 32), Px = P(13) };
             find.Click += (o, e) => engine.Search();
-            var quit = new Push { Text = "Quit the app", Bounds = R(616, 698, 118, 32), Px = P(13) };
+            var quit = new Push { Text = "Quit the app", Bounds = R(616, 620, 118, 32), Px = P(13) };
             quit.Click += (o, e) => Application.Exit();
             Controls.Add(find);
             Controls.Add(quit);
@@ -106,26 +136,28 @@ namespace LetThereBeLight
         Panel Group(float x, float y, float w, float h)
         {
             var p = new Panel { Bounds = R(x, y, w, h) };
-            Controls.Add(p);
+            into.Controls.Add(p);
             return p;
         }
 
-        void Heading(string text, float y) => Controls.Add(new Words { Text = text, Px = P(16), Strong = true, Bounds = R(Left0, y, 400, 24) });
+        void Heading(string text, float y, float room = 400) => into.Controls.Add(new Words { Text = text, Px = P(16), Strong = true, Bounds = R(Left0, y, room, 24) });
 
         void Row(string text, string note, float y, float room = 640)
         {
             Heading(text, y);
-            if (note != null) Controls.Add(new Words { Text = note, Px = P(12), Bounds = R(Left0, y + 23, room, 18) });
+            if (note != null) into.Controls.Add(new Words { Text = note, Px = P(12), Bounds = R(Left0, y + 23, room, 18) });
         }
 
         void Time(string label, float x, float y, int minutes, Action<int> set)
         {
-            Controls.Add(new Words { Text = label, Px = P(13), Bounds = R(x, y + 6, 84, 20) });
+            into.Controls.Add(new Words { Text = label, Px = P(13), Bounds = R(x, y + 6, 84, 20) });
             var step = new Stepper { AccessibleName = label, Bounds = R(x + 84, y, 140, 32), Px = P(13), Minutes = minutes, Enabled = Settings.Auto };
             step.Moved += set;
             times.Add(step);
-            Controls.Add(step);
+            into.Controls.Add(step);
         }
+
+        public void Open(int page) => ((RadioButton)Controls[0].Controls[page]).Checked = true;
 
         void Reskin()
         {

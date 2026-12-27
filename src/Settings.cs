@@ -12,19 +12,27 @@ namespace LetThereBeLight
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
         const string RunName = "LetThereBeLight";
-        public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LetThereBeLight");
-        static string file => Path.Combine(Folder, "settings.ini");
-        static readonly Dictionary<string, string> values = Load();
+        public static string Folder { get; private set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LetThereBeLight");
+        static Dictionary<string, string> values = Load();
         static bool dirty;
 
         public static event Action Changed;
+
+        static string FilePath => Path.Combine(Folder, "settings.ini");
+
+        public static void Use(string folder)
+        {
+            Folder = folder;
+            values = Load();
+            dirty = false;
+        }
 
         static Dictionary<string, string> Load()
         {
             var map = new Dictionary<string, string>();
             try
             {
-                foreach (var line in File.ReadAllLines(file))
+                foreach (var line in File.ReadAllLines(FilePath))
                 {
                     int cut = line.IndexOf('=');
                     if (cut > 0) map[line.Substring(0, cut)] = line.Substring(cut + 1);
@@ -59,7 +67,7 @@ namespace LetThereBeLight
             try
             {
                 Directory.CreateDirectory(Folder);
-                string fresh = file + ".new";
+                string file = FilePath, fresh = file + ".new";
                 File.WriteAllLines(fresh, values.Select(v => v.Key + "=" + v.Value));
                 if (File.Exists(file)) File.Replace(fresh, file, null); else File.Move(fresh, file);
                 dirty = false;
