@@ -305,7 +305,7 @@ namespace LetThereBeLight
             check("one mouse wheel click is one notch", scroll(120, 1), 1);
             check("a fast wheel sends several notches at once", scroll(-360, 1), -3);
             scroll(100, 1);
-            check("turning around starts over", scroll(-100, 1), 0);
+            check("turning around starts over", scroll(-120, 1), -1);
         }
 
         static void MakesPersianShortcut(Action<string, double, double> check)
