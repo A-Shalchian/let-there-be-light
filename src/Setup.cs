@@ -9,8 +9,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Let There Be Light Setup")]
 [assembly: AssemblyProduct("Let There Be Light")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 namespace LetThereBeLight
 {
@@ -47,7 +47,7 @@ namespace LetThereBeLight
             using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
                 k.SetValue("DisplayName", "Let There Be Light");
-                k.SetValue("DisplayVersion", "1.0.0");
+                k.SetValue("DisplayVersion", "1.0.1");
                 k.SetValue("DisplayIcon", Exe);
                 k.SetValue("InstallLocation", Folder);
                 k.SetValue("UninstallString", "\"" + Exe + "\" --uninstall");

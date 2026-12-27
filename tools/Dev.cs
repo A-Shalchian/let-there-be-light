@@ -17,11 +17,11 @@ namespace LetThereBeLight
         {
             switch (args[0])
             {
-                case "icon": Ico(args[1], Logos.All[Logos.Find(args[2])]); return 0;
+                case "icon": Ico(args[1], Logos.All[Logos.Find(args[2])], 16, 20, 24, 32, 48, 64, 256); return 0;
                 case "shots": Shots(args[1]); return 0;
                 case "logos": LogoSheet(args[1], args[2]); return 0;
                 case "tray": TraySheet(args[1]); return 0;
-                case "colors": ColorSheet(args[1]); return 0;
+                case "web": Web(args[1]); return 0;
                 case "demo": Demo(int.Parse(args[1]), int.Parse(args[2])); return 0;
                 case "selftest": return SelfTest();
                 case "autotest": return AutoTest();
@@ -119,32 +119,16 @@ namespace LetThereBeLight
             }
         }
 
-        static void ColorSheet(string path)
+        static void Web(string folder)
         {
-            const int cols = 5, cw = 340, ch = 330;
-            using (var sheet = new Bitmap(cols * cw, Logos.Tints.Length / cols * ch))
-            using (var g = Graphics.FromImage(sheet))
-            {
-                D.Quality(g);
-                g.Clear(D.C(0xE9E9EF));
-                for (int i = 0; i < Logos.Tints.Length; i++)
-                {
-                    float x = i % cols * cw, y = i / cols * ch;
-                    var logo = new Logo("", null, Logos.Tints[i]);
-                    D.T(g, (i + 1) + "  " + Logos.Tints[i].Name, D.F("Segoe UI Semibold", 20), D.C(0x1A1D33), new RectangleF(x + 24, y + 12, 300, 28));
-                    using (var big = logo.Tile(192)) g.DrawImageUnscaled(big, (int)x + 24, (int)y + 48);
-                    D.Fill(g, new RectangleF(x + 16, y + 252, cw - 32, 64), 12, D.C(0x202024));
-                    int at = (int)x + 32;
-                    foreach (int s in new[] { 48, 32, 24, 20, 16 })
-                        using (var tile = logo.Tile(s)) { g.DrawImageUnscaled(tile, at, (int)y + 284 - s / 2); at += s + 18; }
-                }
-                sheet.Save(path, ImageFormat.Png);
-            }
+            var logo = Logos.All[Logos.Find("Dimmer")];
+            using (var bmp = logo.Tile(64)) bmp.Save(Path.Combine(folder, "icon-64.png"), ImageFormat.Png);
+            using (var bmp = logo.Tile(180)) bmp.Save(Path.Combine(folder, "apple-touch-icon.png"), ImageFormat.Png);
+            Ico(Path.Combine(folder, "favicon.ico"), logo, 16, 32, 48);
         }
 
-        static void Ico(string path, Logo logo)
+        static void Ico(string path, Logo logo, params int[] sizes)
         {
-            int[] sizes = { 16, 20, 24, 32, 48, 64, 256 };
             var images = sizes.Select(s =>
             {
                 using (var bmp = logo.Tile(s))

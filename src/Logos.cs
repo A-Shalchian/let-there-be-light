@@ -89,19 +89,7 @@ namespace LetThereBeLight
         static readonly int[] day = { 0x2F93F0, 0x7CC8FF };
         static readonly int[] ink = { 0x2C2C32, 0x0F0F12 };
 
-        public static readonly Tint[] Tints =
-        {
-            new Tint { Name = "Midnight gold", Back = new[] { 0x222A63, 0x0D1130 }, Dim = 0x4B529A, Mid = 0xE8785A, Bright = 0xFFD66B, SunTop = 0xFFE89A, SunLow = 0xFFA62B, Glow = 0.4f },
-            new Tint { Name = "Black gold", Back = new[] { 0x2A2A2F, 0x0E0E11 }, Dim = 0x55524C, Mid = 0xC2702A, Bright = 0xFFC94D, SunTop = 0xFFE07A, SunLow = 0xFF9E1F, Glow = 0.3f },
-            new Tint { Name = "Violet dusk", Back = new[] { 0x5B2BD9, 0x2A1180 }, Dim = 0x7A54E6, Mid = 0xFF7FA0, Bright = 0xFFD9A0, SunTop = 0xFFE9B8, SunLow = 0xFF8F6B, Glow = 0.4f },
-            new Tint { Name = "Hot sunset", Back = new[] { 0xFF4F79, 0xFF9A3C }, Dim = 0xFFA58A, Mid = 0xFFD9C2, Bright = 0xFFFFFF, SunTop = 0xFFFFFF, SunLow = 0xFFF0C8 },
-            new Tint { Name = "Sunflower", Back = new[] { 0xFFD84A, 0xFFAA1C }, Dim = 0xE09A1E, Mid = 0xA8562E, Bright = 0x2A2350, SunTop = 0x2F2860, SunLow = 0x1C1740 },
-            new Tint { Name = "Clear sky", Back = new[] { 0x37A8FF, 0x1559F0 }, Dim = 0x5FA6FB, Mid = 0xA9E3FF, Bright = 0xFFF3B8, SunTop = 0xFFF6B0, SunLow = 0xFFCB3D, Glow = 0.25f },
-            new Tint { Name = "Paper", Back = new[] { 0xFFFFFF, 0xF1ECE2 }, Dim = 0xD5CEC2, Mid = 0xFFC27A, Bright = 0xFF8A1F, SunTop = 0xFFB52E, SunLow = 0xFF6B2C },
-            new Tint { Name = "Deep teal", Back = new[] { 0x0F6E78, 0x06303F }, Dim = 0x2E8790, Mid = 0x7FD0A0, Bright = 0xFFE08A, SunTop = 0xFFEFA8, SunLow = 0xFFB63E, Glow = 0.3f },
-            new Tint { Name = "Horizon", Back = new[] { 0x342C86, 0xB2417F, 0xFF8A57 }, Dim = 0xA5588F, Mid = 0xFF9E8A, Bright = 0xFFF1C9, SunTop = 0xFFF6D2, SunLow = 0xFFD070, Glow = 0.3f },
-            new Tint { Name = "Ember", Back = new[] { 0x3A1420, 0x16070D }, Dim = 0x7A3038, Mid = 0xE8553A, Bright = 0xFFB35C, SunTop = 0xFFC46A, SunLow = 0xFF4F3A, Glow = 0.4f }
-        };
+        static readonly Tint midnight = new Tint { Back = new[] { 0x222A63, 0x0D1130 }, Dim = 0x4B529A, Mid = 0xE8785A, Bright = 0xFFD66B, SunTop = 0xFFE89A, SunLow = 0xFFA62B, Glow = 0.4f };
 
         public static readonly Logo[] All =
         {
@@ -120,7 +108,7 @@ namespace LetThereBeLight
             new Logo("Day and night", DayNight, day),
             new Logo("Beam", Beam, ink),
             new Logo("Lamp", Lamp, amber),
-            new Logo("Dimmer", Dimmer, Tints[2])
+            new Logo("Dimmer", Dimmer, midnight)
         };
 
         public static int Find(string name) => Math.Max(0, Array.FindIndex(All, l => l.Name == name));
@@ -311,7 +299,6 @@ namespace LetThereBeLight
 
     sealed class Tint
     {
-        public string Name;
         public int[] Back;
         public int Dim, Mid, Bright, SunTop, SunLow;
         public float Glow;
