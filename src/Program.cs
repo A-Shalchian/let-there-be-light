@@ -77,8 +77,9 @@ namespace LetThereBeLight
             menu.Items.Add("Settings");
             icon.ContextMenuStrip = menu;
             flyout.SettingsWanted += () => OpenSettings();
+            flyout.HelpWanted += () => OpenSettings(SettingsWindow.ScreensPage);
             Settings.Changed += Restyle;
-            engine.Changed += () => Ui(() => { auto.Tick(); flyout.Sync(); Tip(); });
+            engine.Changed += () => Ui(() => { auto.Tick(); flyout.Sync(true); window?.ShowScreens(); Tip(); });
             SystemEvents.DisplaySettingsChanged += OnDisplays;
             SystemEvents.PowerModeChanged += OnPower;
             SystemEvents.UserPreferenceChanged += OnPreference;
@@ -105,7 +106,7 @@ namespace LetThereBeLight
         {
             flyout.NudgeAll(way * Hotkeys.Step);
             Tip();
-            if (!flyout.Visible) levelBar.Show(flyout.Level);
+            if (!flyout.Visible) levelBar.Show(flyout.Level, Cursor.Position);
         }
 
         void Toggle()
@@ -132,10 +133,10 @@ namespace LetThereBeLight
             menu.Items.Clear();
             menu.Items.Add("Settings", null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(); });
             menu.Items.Add("Find screens again", null, (s, e) => engine.Search());
-            foreach (var d in engine.Snapshot().Where(d => !d.Ok))
-                menu.Items.Add(new ToolStripMenuItem(d.Name + " ignores brightness commands. Turn on DDC/CI in its own menu.") { Enabled = false });
+            var missing = Screens.Missing(Screens.List(engine).Where(d => !d.Ok).ToList(), false);
+            if (missing != null) menu.Items.Add(missing.Title + ": " + missing.Text, null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(SettingsWindow.ScreensPage); });
             for (int i = 0; i < 2; i++)
-                if (hotkeys.Trouble(i).Length > 0) menu.Items.Add("Shortcut off: " + hotkeys.Trouble(i), null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(1); });
+                if (hotkeys.Trouble(i).Length > 0) menu.Items.Add("Shortcut off: " + hotkeys.Trouble(i), null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(SettingsWindow.BrightnessPage); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit", null, (s, e) => Application.Exit());
         }

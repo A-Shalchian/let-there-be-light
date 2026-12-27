@@ -13,11 +13,11 @@ namespace LetThereBeLight
 
         public LevelBar() => timer.Tick += (s, e) => Hide();
 
-        public void Show(int? level)
+        public void Show(int? level, Point near)
         {
             const int exclusiveFullScreen = 3;
             if (SHQueryUserNotificationState(out int state) == 0 && state == exclusiveFullScreen) return;
-            var screen = Screen.FromPoint(Cursor.Position);
+            var screen = Screen.FromPoint(near);
             float scale = Flyout.ScaleOf(screen);
             var size = SizeAt(scale);
             if (canvas == null || canvas.Bitmap.Size != size)

@@ -22,7 +22,8 @@ namespace LetThereBeLight
     sealed class SettingsWindow : Form
     {
         const int Wide = 760, High = 670, Left0 = 28, PageTop = 60, PageHigh = 546;
-        public static readonly string[] Tabs = { "Style", "Brightness" };
+        public static readonly string[] Tabs = { "Style", "Brightness", "Screens" };
+        public const int BrightnessPage = 1, ScreensPage = 2;
         readonly float s;
         readonly Engine engine;
         readonly Hotkeys hotkeys;
@@ -30,6 +31,9 @@ namespace LetThereBeLight
         readonly List<Words> troubles = new List<Words>();
         readonly List<Stepper> times = new List<Stepper>();
         readonly List<Panel> pages = new List<Panel>();
+        readonly List<ScreenRow> rows = new List<ScreenRow>();
+        Panel list;
+        Words none;
         Control into;
 
         public SettingsWindow(Engine engine, Hotkeys hotkeys, Rectangle area, float scale)
@@ -72,14 +76,16 @@ namespace LetThereBeLight
                 bar.Controls.Add(tab);
             }
             into = pages[0];
-            LookPage();
-            into = pages[1];
-            BrightnessPage();
+            BuildStyle();
+            into = pages[BrightnessPage];
+            BuildBrightness();
+            into = pages[ScreensPage];
+            BuildScreens();
             into = this;
             Footer();
         }
 
-        void LookPage()
+        void BuildStyle()
         {
             Heading("Theme", 8);
             var themes = Group(Left0, 38, 706, 348);
@@ -113,7 +119,7 @@ namespace LetThereBeLight
             }
         }
 
-        void BrightnessPage()
+        void BuildBrightness()
         {
             Row("Auto brightness", "Fades between a day level and a night level. Move a slider any time and it remembers.", 8);
             var auto = new Switch { AccessibleName = "Auto brightness", Bounds = R(690, 14, 44, 24), Checked = Settings.Auto };
@@ -140,6 +146,55 @@ namespace LetThereBeLight
             ShowTrouble();
         }
 
+        void BuildScreens()
+        {
+            Row("Your screens", "Screens that Windows has found.", 8);
+            list = Group(Left0, 58, 720, 176);
+            list.AutoScroll = true;
+            none = new Words { Text = "No screens found yet", Px = P(13), Bounds = R(0, 8, 400, 20) };
+            list.Controls.Add(none);
+
+            Row("If a screen does not answer", "A PC sets the brightness of a monitor through a feature called DDC/CI. These are the usual problems.", 250);
+            string[,] causes =
+            {
+                { "DDC/CI is off", "Turn it on in the monitor's own menu, with the buttons on the monitor." },
+                { "HDR is on", "Many monitors lock their brightness in HDR. Turn HDR off in Windows display settings." },
+                { "DisplayLink dock", "Most of these docks do not pass brightness on. Plug the screen straight into the PC." },
+                { "Graphics driver", "Install the newest driver for your graphics card, then restart the PC." },
+                { "Laptop screen", "It has no DDC/CI and no menu. Install the graphics driver from the laptop maker, then restart." }
+            };
+            for (int i = 0; i < causes.GetLength(0); i++)
+            {
+                float y = 302 + i * 28;
+                into.Controls.Add(new Words { Text = causes[i, 0], Strong = true, Px = P(13), Bounds = R(Left0, y, 136, 20) });
+                into.Controls.Add(new Words { Text = causes[i, 1], Px = P(13), Bounds = R(Left0 + 136, y, 574, 20) });
+            }
+
+            var find = new Push { Text = "Find screens again", Bounds = R(Left0, 460, 158, 32), Px = P(13) };
+            find.Click += (o, e) => engine.Search();
+            into.Controls.Add(find);
+            ShowScreens();
+        }
+
+        public void ShowScreens()
+        {
+            var screens = Screens.List(engine);
+            if (!rows.Select(r => r.Id).SequenceEqual(screens.Select(d => d.Id)))
+            {
+                foreach (var r in rows) r.Dispose();
+                rows.Clear();
+                list.AutoScrollPosition = Point.Empty;
+                for (int i = 0; i < screens.Count; i++)
+                {
+                    var row = new ScreenRow(screens[i].Id, s) { Bounds = R(0, i * 44, 700, 44) };
+                    rows.Add(row);
+                    list.Controls.Add(row);
+                }
+                none.Visible = rows.Count == 0;
+            }
+            for (int i = 0; i < rows.Count; i++) rows[i].Fill(screens[i]);
+        }
+
         void Footer()
         {
             Heading("Start with Windows", 624, 160);
@@ -147,11 +202,8 @@ namespace LetThereBeLight
             login.CheckedChanged += (o, e) => Settings.AtLogin = login.Checked;
             Controls.Add(login);
 
-            var find = new Push { Text = "Find screens again", Bounds = R(446, 620, 158, 32), Px = P(13) };
-            find.Click += (o, e) => engine.Search();
             var quit = new Push { Text = "Quit the app", Bounds = R(616, 620, 118, 32), Px = P(13) };
             quit.Click += (o, e) => Application.Exit();
-            Controls.Add(find);
             Controls.Add(quit);
         }
 
@@ -225,12 +277,48 @@ namespace LetThereBeLight
     sealed class Words : Label
     {
         public int Px;
-        public bool Strong, Alert;
+        public bool Strong, Bright, Alert;
 
         protected override void OnPaint(PaintEventArgs e)
         {
             D.Quality(e.Graphics);
-            D.T(e.Graphics, Text, D.F(Strong ? "Segoe UI Semibold" : "Segoe UI", Px), Alert ? Skin.Accent : Strong ? Skin.Text : Skin.Dim, ClientRectangle);
+            D.T(e.Graphics, Text, D.F(Strong ? "Segoe UI Semibold" : "Segoe UI", Px), Alert ? Skin.Accent : Strong || Bright ? Skin.Text : Skin.Dim, ClientRectangle);
+        }
+    }
+
+    sealed class ScreenRow : Panel
+    {
+        public readonly string Id;
+        readonly float s;
+        readonly Words name, status;
+        Kind kind;
+
+        public ScreenRow(string id, float s)
+        {
+            Id = id;
+            this.s = s;
+            DoubleBuffered = true;
+            name = new Words { Px = P(14), Bright = true, Bounds = new Rectangle(P(34), P(8), P(230), P(24)) };
+            status = new Words { Px = P(13), Bounds = new Rectangle(P(284), P(8), P(200), P(24)) };
+            Controls.Add(name);
+            Controls.Add(status);
+        }
+
+        int P(float v) => (int)Math.Round(v * s);
+
+        public void Fill(Display d)
+        {
+            kind = d.Internal ? Kind.Laptop : Kind.Monitor;
+            name.Text = d.Name;
+            status.Alert = !d.Ok;
+            status.Text = d.Ok ? d.Value + "%" : "Does not answer";
+            Invalidate(true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            D.Quality(e.Graphics);
+            D.Glyph(e.Graphics, kind, 12 * s, 20 * s, 20 * s, Skin.Text);
         }
     }
 

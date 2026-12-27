@@ -21,11 +21,17 @@ namespace LetThereBeLight
         public string Number => ((int)Math.Round(Shown)).ToString();
     }
 
+    sealed class Notice
+    {
+        public string Title, Text;
+        public bool Busy;
+    }
+
     enum Axis { Across, Up }
 
     abstract class Design
     {
-        public const float Pad = 16, Foot = 42;
+        public const float Pad = 16, Foot = 42, Note = 54;
         public string Name;
         public bool Light;
         public Color Ink = Color.White;
@@ -264,37 +270,53 @@ namespace LetThereBeLight
     static class Painter
     {
         public const float Margin = 26;
-        public const int AutoSwitch = 100, Menu = 101;
+        public const int AutoSwitch = 100, Menu = 101, Retry = 102, Why = 103;
         static Bitmap shadow;
         static string shadowKey;
 
-        public static RectangleF Button(Design d, int n, int which)
+        public static RectangleF Strip(Design d, int n)
         {
             var s = d.Measure(n);
-            float y = s.Height - Design.Foot + 6;
+            return new RectangleF(Design.Pad, s.Height - Design.Foot, s.Width - Design.Pad * 2, Design.Note - 6);
+        }
+
+        public static RectangleF Button(Design d, int n, int which, bool note = false)
+        {
+            var s = d.Measure(n);
+            if (which >= Retry)
+            {
+                if (!note) return RectangleF.Empty;
+                var strip = Strip(d, n);
+                const float room = 78;
+                return which == Why ? new RectangleF(strip.X, strip.Y, strip.Width - room, strip.Height) : new RectangleF(strip.Right - room + 6, strip.Y + 9, room - 16, 30);
+            }
+            float y = s.Height - Design.Foot + 6 + (note ? Design.Note : 0);
             if (which == AutoSwitch) return new RectangleF(Design.Pad - 8, y, 82, 28);
             return new RectangleF(s.Width - Design.Pad - 22, y, 28, 28);
         }
 
-        public static Size SizeOf(Design d, int n, float scale)
+        public static Size SizeOf(Design d, int n, float scale, bool note = false)
         {
             var size = d.Measure(n);
+            if (note) size.Height += Design.Note;
             int m = (int)(Margin * scale) * 2;
             return new Size((int)Math.Ceiling(size.Width * scale) + m, (int)Math.Ceiling(size.Height * scale) + m);
         }
 
-        public static Bitmap Render(Design d, IList<Item> items, float scale, int hot, bool auto, string empty)
+        public static Bitmap Render(Design d, IList<Item> items, float scale, int hot, bool auto, string empty, Notice note = null)
         {
-            var size = SizeOf(d, items.Count, scale);
+            var size = SizeOf(d, items.Count, scale, note != null);
             var result = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
-            Render(result, d, items, scale, hot, auto, empty);
+            Render(result, d, items, scale, hot, auto, empty, note);
             return result;
         }
 
-        public static void Render(Bitmap result, Design d, IList<Item> items, float scale, int hot, bool auto, string empty)
+        public static void Render(Bitmap result, Design d, IList<Item> items, float scale, int hot, bool auto, string empty, Notice note = null)
         {
             int n = Math.Max(1, items.Count);
             var size = d.Measure(n);
+            float bottom = size.Height - Design.Foot;
+            if (note != null) size.Height += Design.Note;
             int m = (int)(Margin * scale), w = result.Width - m * 2, h = result.Height - m * 2;
             using (var content = new Bitmap(w, h, PixelFormat.Format32bppPArgb))
             {
@@ -303,9 +325,10 @@ namespace LetThereBeLight
                     D.Quality(g);
                     g.ScaleTransform(scale, scale);
                     d.Back(g, new RectangleF(0, 0, size.Width + 1, size.Height + 1));
-                    if (items.Count == 0) D.T(g, empty, D.F(d.Face, 13), d.Dim, new RectangleF(Design.Pad, Design.Pad, size.Width - Design.Pad * 2, size.Height - Design.Foot - Design.Pad), 0);
+                    if (items.Count == 0) D.T(g, empty, D.F(d.Face, 13), d.Dim, new RectangleF(Design.Pad, Design.Pad, size.Width - Design.Pad * 2, bottom - Design.Pad), 0);
                     for (int i = 0; i < items.Count; i++) d.Paint(g, d.Cell(i, n), items[i]);
-                    Footer(g, d, n, hot, auto);
+                    if (note != null) Warn(g, d, n, hot, note);
+                    Footer(g, d, n, hot, auto, note != null);
                 }
                 using (var g = Graphics.FromImage(result))
                 {
@@ -328,13 +351,28 @@ namespace LetThereBeLight
             }
         }
 
-        static void Footer(Graphics g, Design d, int n, int hot, bool auto)
+        static void Warn(Graphics g, Design d, int n, int hot, Notice note)
+        {
+            var strip = Strip(d, n);
+            var retry = Button(d, n, Retry, true);
+            float round = Math.Min(10, d.Radius);
+            D.Fill(g, strip, round, D.A(d.Ink, hot == Why ? 0.16f : 0.09f));
+            float room = retry.X - strip.X - 20;
+            D.T(g, note.Title, D.F(d.Face, 13), d.Ink, new RectangleF(strip.X + 12, strip.Y + 6, room, 18));
+            D.T(g, note.Text, D.F(d.Face, 12), hot == Why ? d.Ink : d.Dim, new RectangleF(strip.X + 12, strip.Y + 24, room, 18));
+            var ink = note.Busy ? D.A(d.Ink, 0.4f) : d.Ink;
+            if (hot == Retry && !note.Busy) D.Fill(g, retry, Math.Min(8, d.Radius), D.A(d.Ink, 0.16f));
+            D.Stroke(g, retry, Math.Min(8, d.Radius), D.A(ink, 0.45f), 1.2f);
+            D.T(g, "Retry", D.F(d.Face, 12), ink, retry, 0);
+        }
+
+        static void Footer(Graphics g, Design d, int n, int hot, bool auto, bool note)
         {
             for (int b = AutoSwitch; b <= Menu; b++)
-                if (hot == b) D.Fill(g, Button(d, n, b), Math.Min(6, d.Radius), D.A(d.Ink, 0.13f));
-            var m = Button(d, n, Menu);
+                if (hot == b) D.Fill(g, Button(d, n, b, note), Math.Min(6, d.Radius), D.A(d.Ink, 0.13f));
+            var m = Button(d, n, Menu, note);
             for (int i = -1; i <= 1; i++) D.Disc(g, m.X + 14 + i * 5, m.Y + 14, 1.5f, hot == Menu ? d.Ink : d.Dim);
-            var r = Button(d, n, AutoSwitch);
+            var r = Button(d, n, AutoSwitch, note);
             var pill = new RectangleF(r.X + 8, r.Y + 7, 26, 14);
             var c = auto || hot == AutoSwitch ? d.Ink : d.Dim;
             if (auto) D.Fill(g, pill, 7, D.A(d.Ink, 0.3f));

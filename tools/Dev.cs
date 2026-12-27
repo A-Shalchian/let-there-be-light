@@ -7,6 +7,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -32,6 +33,7 @@ namespace LetThereBeLight
                 case "web": Web(args[1]); return 0;
                 case "demo": Demo(int.Parse(args[1]), int.Parse(args[2])); return 0;
                 case "windows": WindowSheet(args[1]); return 0;
+                case "missing": MissingSheet(args[1]); return 0;
                 case "levelbar": BarSheet(args[1]); return 0;
                 case "selftest": return SelfTest();
                 case "autotest": return AutoTest();
@@ -77,7 +79,9 @@ namespace LetThereBeLight
                 Settings.Shortcuts = true;
                 Designs.Dress(look == "light");
                 foreach (float scale in new[] { 1f, 1.5f })
-                    using (var engine = new Engine())
+                    using (var engine = Fake(
+                        Screen("m1", "DELL U2720Q", true, 72), Screen("m2", "LG ULTRAWIDE", false),
+                        Screen("m3", "Living room television with a very long name", false), Screen("p1", "Laptop", true, 50, true)))
                     using (var other = new Hotkeys())
                     using (var hotkeys = new Hotkeys())
                     using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 4000, 4000), scale))
@@ -95,6 +99,48 @@ namespace LetThereBeLight
                     }
             }
             Directory.Delete(Settings.Folder, true);
+        }
+
+        static Display Screen(string id, string name, bool ok, int value = 0, bool builtIn = false) => new Display { Id = id, Name = name, Ok = ok, Value = value, Internal = builtIn };
+
+        static Engine Fake(params Display[] displays)
+        {
+            var engine = new Engine();
+            Fake(engine, displays);
+            return engine;
+        }
+
+        static void Fake(Engine engine, params Display[] displays) =>
+            typeof(Engine).GetField("displays", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(engine, displays.ToList());
+
+        static void MissingSheet(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            var dell = Screen("a", "DELL U2720Q", false);
+            var laptop = Screen("b", "Laptop", false, 0, true);
+            var tv = Screen("c", "Living room television with a very long name", false);
+            var cases = new[]
+            {
+                new { Items = new List<Item>(), Missing = new List<Display> { dell }, Looking = false, Hot = -1 },
+                new { Items = new List<Item>(), Missing = new List<Display> { laptop }, Looking = false, Hot = Painter.Retry },
+                new { Items = Sample(58, 82, 34).Skip(1).Take(1).ToList(), Missing = new List<Display> { tv }, Looking = false, Hot = Painter.Why },
+                new { Items = Sample(58, 82, 34), Missing = new List<Display> { dell, laptop, tv }, Looking = false, Hot = -1 },
+                new { Items = Sample(58, 82, 34), Missing = new List<Display> { dell }, Looking = true, Hot = -1 }
+            };
+            foreach (var d in Designs.All)
+                using (var sheet = new Bitmap(cases.Length * 430, d.Columns ? 720 : 860))
+                using (var g = Graphics.FromImage(sheet))
+                {
+                    for (int look = 0; look < 2; look++)
+                    {
+                        d.Dress(look == 1);
+                        using (var b = new SolidBrush(look == 0 ? D.C(0x3A4152) : D.C(0xC9D2E0))) g.FillRectangle(b, 0, look * sheet.Height / 2, sheet.Width, sheet.Height / 2);
+                        for (int i = 0; i < cases.Length; i++)
+                            using (var bmp = Painter.Render(d, cases[i].Items, 1, cases[i].Hot, false, Screens.Empty(true, cases[i].Missing), Screens.Missing(cases[i].Missing, cases[i].Looking)))
+                                g.DrawImageUnscaled(bmp, i * 430 + 10, look * sheet.Height / 2 + 4);
+                    }
+                    sheet.Save(Path.Combine(folder, "missing-" + d.Name.ToLowerInvariant() + ".png"), ImageFormat.Png);
+                }
         }
 
         static void BarSheet(string path)
@@ -340,6 +386,7 @@ namespace LetThereBeLight
             Hide();
             TestShortcuts(yes);
             TestLevelBar(yes);
+            TestMissing(yes);
             Directory.Delete(Settings.Folder, true);
             const int day = 420, night = 1140;
             check("noon", Auto.Daylight(720, day, night), 1);
@@ -935,6 +982,54 @@ namespace LetThereBeLight
             Settings.Shortcuts = false;
         }
 
+        static void TestMissing(Action<string, bool> yes)
+        {
+            var good = Screen("a", "DELL", true, 40);
+            var bad = Screen("b", "LG", false);
+            var panel = Screen("p", "BOE", false);
+            Func<HashSet<string>> inside = () => new HashSet<string> { "p", "a" };
+            Func<HashSet<string>> never = () => throw new InvalidOperationException();
+            yes("no question to Windows when all screens answer", Screens.Mark(new List<Display> { good }, never).Count == 1);
+            var marked = Screens.Mark(new List<Display> { good, bad, panel }, inside);
+            yes("a silent laptop screen is known as built in", panel.Internal && panel.Name == "Laptop" && !bad.Internal && !good.Internal && marked.Count == 3);
+            yes("nothing missing means no notice", Screens.Missing(new List<Display>(), false) == null);
+            yes("one missing screen is named", Screens.Missing(new List<Display> { bad }, false).Title == "LG");
+            yes("a laptop screen has its own text", Screens.Missing(new List<Display> { panel }, false).Text != Screens.Missing(new List<Display> { bad }, false).Text);
+            yes("the first search shows no problem", Screens.Empty(false, new List<Display>()) == "Looking for screens");
+
+            foreach (var d in Designs.All)
+                for (int n = 1; n <= 5; n++)
+                {
+                    var strip = Painter.Strip(d, n);
+                    RectangleF retry = Painter.Button(d, n, Painter.Retry, true), why = Painter.Button(d, n, Painter.Why, true);
+                    var parts = Enumerable.Range(0, n).Select(i => d.Cell(i, n)).Concat(new[] { retry, why, Painter.Button(d, n, Painter.AutoSwitch, true), Painter.Button(d, n, Painter.Menu, true) }).ToList();
+                    bool apart = true;
+                    for (int i = 0; i < parts.Count; i++)
+                        for (int j = i + 1; j < parts.Count; j++)
+                        {
+                            var shared = RectangleF.Intersect(parts[i], parts[j]);
+                            if (shared.Width > 0.01f && shared.Height > 0.01f) apart = false;
+                        }
+                    float high = Painter.SizeOf(d, n, 1, true).Height - Painter.Margin * 2;
+                    yes(d.Name + " with " + n + " screens keeps its parts apart", apart && strip.Contains(retry) && strip.Contains(why) && parts.All(p => p.Bottom <= high));
+                    yes(d.Name + " with " + n + " screens has no retry when all answer", Painter.Button(d, n, Painter.Retry).IsEmpty && Painter.SizeOf(d, n, 1).Height == Painter.SizeOf(d, n, 1, true).Height - Design.Note);
+                }
+
+            using (var engine = Fake())
+            using (var auto = new Auto(engine))
+            using (var flyout = new Flyout(engine, auto))
+            {
+                flyout.Sync();
+                yes("no notice before the first search ends", flyout.Notice == null);
+                Fake(engine, Screen("a", "DELL", true, 40), Screen("b", "LG", false));
+                flyout.Sync(true);
+                yes("the panel names the silent screen", flyout.Notice.Title == "LG" && flyout.Level == 40);
+                Fake(engine, Screen("a", "DELL", true, 40), Screen("b", "LG", true, 60));
+                flyout.Sync(true);
+                yes("the notice goes when the screen answers", flyout.Notice == null && flyout.Level == 50);
+            }
+        }
+
         static void TestLevelBar(Action<string, bool> yes)
         {
             using (var form = new Form())
@@ -944,14 +1039,21 @@ namespace LetThereBeLight
                 form.Activate();
                 Application.DoEvents();
                 IntPtr before = GetActiveWindow();
-                bar.Show(40);
-                Application.DoEvents();
-                yes("level bar is on screen", IsWindowVisible(bar.Handle));
+                foreach (var screen in System.Windows.Forms.Screen.AllScreens)
+                {
+                    bar.Show(40, screen.Bounds.Location);
+                    Application.DoEvents();
+                    GetWindowRect(bar.Handle, out Native.Rect at);
+                    var box = Rectangle.FromLTRB(at.Left, at.Top, at.Right, at.Bottom);
+                    yes("level bar is on the screen in use", IsWindowVisible(bar.Handle) && screen.WorkingArea.Contains(box));
+                    form.Bounds = Rectangle.Inflate(box, 80, 20);
+                    Application.DoEvents();
+                    var middle = new Point(box.X + box.Width / 2, box.Y + box.Height / 2);
+                    IntPtr hit = WindowFromPoint(middle);
+                    if (hit != form.Handle) Console.WriteLine("hit " + hit + " form " + form.Handle + " bar " + bar.Handle + " " + form.Bounds + " " + middle);
+                    yes("clicks go through the level bar", hit == form.Handle);
+                }
                 yes("level bar never takes focus", before == form.Handle && GetActiveWindow() == before && form.ContainsFocus);
-                GetWindowRect(bar.Handle, out Native.Rect r);
-                form.Bounds = Rectangle.Inflate(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), 80, 80);
-                Application.DoEvents();
-                yes("clicks go through the level bar", WindowFromPoint(new Point((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2)) == form.Handle);
                 int style = (int)GetWindowLongPtr(bar.Handle, -20);
                 yes("level bar stays out of the taskbar and alt tab", (style & 0x80) != 0 && (style & 0x40000) == 0);
                 var watch = Stopwatch.StartNew();

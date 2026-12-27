@@ -18,11 +18,13 @@ namespace LetThereBeLight
         Rectangle bar;
         int hot = -1, active = -1, selected;
         float scale = 1, reveal;
-        bool dragging, scanned;
+        bool dragging, scanned, looking;
+        List<Display> missing = new List<Display>();
         Rectangle home;
         Canvas canvas;
 
-        public event Action SettingsWanted;
+        public event Action SettingsWanted, HelpWanted;
+        public Notice Notice { get; private set; }
         public Rectangle Home => home;
         public float Zoom => scale;
         public int? Level => items.Count == 0 ? (int?)null : items[0].Value;
@@ -60,21 +62,24 @@ namespace LetThereBeLight
             if (Visible) { Place(); Draw(); }
         }
 
-        public void Sync()
+        public void Sync(bool found = false)
         {
-            scanned = true;
+            if (found) { scanned = true; looking = false; }
             var shown = items.ToDictionary(i => i.Id, i => i.Shown);
-            var displays = engine.Snapshot().Where(d => d.Ok).ToList();
-            int count = items.Count;
+            var all = Screens.List(engine);
+            var displays = all.Where(d => d.Ok).ToList();
+            var size = SizeNow;
             if (dragging && displays.Count == items.Count(i => i.Kind != Kind.All)) return;
             dragging = false;
+            missing = all.Where(d => !d.Ok).ToList();
+            Notice = Screens.Missing(missing, looking);
             items.Clear();
             if (displays.Count > 1) items.Add(new Item { Id = "*", Name = "All", Kind = Kind.All, Value = (int)Math.Round(displays.Average(d => d.Value)) });
             foreach (var d in displays) items.Add(new Item { Id = d.Id, Name = d.Name, Kind = d.Internal ? Kind.Laptop : Kind.Monitor, Value = d.Value });
             foreach (var i in items) i.Shown = shown.TryGetValue(i.Id, out float was) ? was : i.Value;
             selected = Math.Max(0, Math.Min(selected, items.Count - 1));
             if (!Visible) return;
-            if (count != items.Count) Place();
+            if (size != SizeNow) Place();
             Draw();
             frames.Start();
         }
@@ -115,9 +120,20 @@ namespace LetThereBeLight
             GC.Collect();
         }
 
+        Size SizeNow => Painter.SizeOf(Designs.All[design], items.Count, scale, Notice != null);
+
+        void Retry()
+        {
+            if (looking) return;
+            looking = true;
+            Notice = Screens.Missing(missing, true);
+            engine.Search();
+            Draw();
+        }
+
         void Place()
         {
-            var size = Painter.SizeOf(Designs.All[design], items.Count, scale);
+            var size = SizeNow;
             int inset = (int)(Painter.Margin * scale) - (int)(12 * scale);
             var whole = Screen.FromRectangle(home).Bounds;
             bool known = bar.Width < whole.Width / 2;
@@ -148,14 +164,13 @@ namespace LetThereBeLight
         void Draw()
         {
             if (!IsHandleCreated) CreateHandle();
-            string empty = scanned ? "No screen here accepts brightness changes" : "Looking for screens";
-            var size = Painter.SizeOf(Designs.All[design], items.Count, scale);
+            var size = SizeNow;
             if (canvas == null || canvas.Bitmap.Size != size)
             {
                 canvas?.Dispose();
                 canvas = new Canvas(size);
             }
-            Painter.Render(canvas.Bitmap, Designs.All[design], items, scale, hot, Settings.Auto, empty);
+            Painter.Render(canvas.Bitmap, Designs.All[design], items, scale, hot, Settings.Auto, Screens.Empty(scanned, missing), Notice);
             float ease = 1 - (1 - reveal) * (1 - reveal);
             canvas.Show(Handle, new Point(Left, Top + (int)((1 - ease) * 14 * scale)), (byte)(ease * 255));
         }
@@ -166,7 +181,7 @@ namespace LetThereBeLight
         {
             var d = Designs.All[design];
             int n = Math.Max(1, items.Count);
-            for (int b = Painter.AutoSwitch; b <= Painter.Menu; b++) if (Painter.Button(d, n, b).Contains(p)) return b;
+            for (int b = Painter.AutoSwitch; b <= Painter.Why; b++) if (Painter.Button(d, n, b, Notice != null).Contains(p)) return b;
             for (int i = 0; i < items.Count; i++) if (d.Cell(i, n).Contains(p)) return i;
             return -1;
         }
@@ -222,6 +237,8 @@ namespace LetThereBeLight
             var p = Local(e.Location);
             int hit = Hit(p);
             if (hit == Painter.Menu) SettingsWanted?.Invoke();
+            else if (hit == Painter.Why) HelpWanted?.Invoke();
+            else if (hit == Painter.Retry) Retry();
             else if (hit == Painter.AutoSwitch) Settings.Auto = !Settings.Auto;
             else if (hit >= 0) { active = selected = hit; dragging = true; Drag(p, true); }
         }
@@ -258,6 +275,7 @@ namespace LetThereBeLight
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
             if (key == Keys.Escape) { Dismiss(); return true; }
+            if (key == Keys.F5 && Notice != null) { Retry(); return true; }
             if (items.Count == 0) return base.ProcessCmdKey(ref msg, key);
             if (key == Keys.Tab) { selected = (selected + 1) % items.Count; return true; }
             if (key == Keys.Right || key == Keys.Up) { Nudge(5); return true; }
