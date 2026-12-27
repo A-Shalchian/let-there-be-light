@@ -18,7 +18,7 @@ namespace LetThereBeLight
         Rectangle bar;
         int hot = -1, active = -1, selected;
         float scale = 1, reveal;
-        bool dragging, scanned, looking;
+        bool dragging, scanned, looking, hidden;
         List<Display> missing = new List<Display>();
         Rectangle home;
         Canvas canvas;
@@ -66,12 +66,13 @@ namespace LetThereBeLight
         {
             if (found) { scanned = true; looking = false; }
             var shown = items.ToDictionary(i => i.Id, i => i.Shown);
-            var all = Screens.List(engine);
+            var all = Screens.InUse(engine);
             var displays = all.Where(d => d.Ok).ToList();
             var size = SizeNow;
             if (dragging && displays.Count == items.Count(i => i.Kind != Kind.All)) return;
             dragging = false;
             missing = all.Where(d => !d.Ok).ToList();
+            hidden = all.Count == 0 && engine.Snapshot().Count > 0;
             Notice = Screens.Missing(missing, looking);
             items.Clear();
             if (displays.Count > 1) items.Add(new Item { Id = "*", Name = "All", Kind = Kind.All, Value = (int)Math.Round(displays.Average(d => d.Value)) });
@@ -170,7 +171,7 @@ namespace LetThereBeLight
                 canvas?.Dispose();
                 canvas = new Canvas(size);
             }
-            Painter.Render(canvas.Bitmap, Designs.All[design], items, scale, hot, Settings.Auto, Screens.Empty(scanned, missing), Notice);
+            Painter.Render(canvas.Bitmap, Designs.All[design], items, scale, hot, Settings.Auto, Screens.Empty(scanned, missing, hidden), Notice);
             float ease = 1 - (1 - reveal) * (1 - reveal);
             canvas.Show(Handle, new Point(Left, Top + (int)((1 - ease) * 14 * scale)), (byte)(ease * 255));
         }

@@ -12,6 +12,8 @@ namespace LetThereBeLight
 
         public static string NameOf(Display d) => Settings.ScreenName(d.Id) ?? d.Name;
 
+        public static List<Display> InUse(Engine engine) => List(engine).Where(d => !Settings.Hidden(d.Id)).ToList();
+
         public static string Clean(string name)
         {
             var text = new StringBuilder();
@@ -43,8 +45,9 @@ namespace LetThereBeLight
             return new Notice { Title = string.Join(", ", missing.Select(NameOf)), Text = looking ? "Looking again" : why + ". See why", Busy = looking };
         }
 
-        public static string Empty(bool scanned, List<Display> missing) =>
+        public static string Empty(bool scanned, List<Display> missing, bool hidden) =>
             !scanned ? "Looking for screens"
+            : missing.Count == 0 && hidden ? "Your screens are hidden in settings"
             : missing.Count == 0 ? "No screen here accepts brightness changes"
             : missing.All(d => d.Internal) ? "The graphics driver may need an update"
             : "Is DDC/CI on in the monitor's own menu?";

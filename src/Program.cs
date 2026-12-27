@@ -124,7 +124,7 @@ namespace LetThereBeLight
 
         void Tip()
         {
-            string text = string.Join("\n", engine.Snapshot().Where(d => d.Ok).Select(d => Screens.NameOf(d) + " " + d.Value + "%"));
+            string text = string.Join("\n", Screens.InUse(engine).Where(d => d.Ok).Select(d => Screens.NameOf(d) + " " + d.Value + "%"));
             icon.Text = text.Length == 0 ? "Let There Be Light" : text.Length > 63 ? text.Substring(0, 63) : text;
         }
 
@@ -133,7 +133,7 @@ namespace LetThereBeLight
             menu.Items.Clear();
             menu.Items.Add("Settings", null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(); });
             menu.Items.Add("Find screens again", null, (s, e) => engine.Search());
-            var missing = Screens.Missing(Screens.List(engine).Where(d => !d.Ok).ToList(), false);
+            var missing = Screens.Missing(Screens.InUse(engine).Where(d => !d.Ok).ToList(), false);
             if (missing != null) menu.Items.Add(missing.Title.Replace("&", "&&") + ": " + missing.Text, null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(SettingsWindow.ScreensPage); });
             for (int i = 0; i < 2; i++)
                 if (hotkeys.Trouble(i).Length > 0) menu.Items.Add("Shortcut off: " + hotkeys.Trouble(i), null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(SettingsWindow.BrightnessPage); });

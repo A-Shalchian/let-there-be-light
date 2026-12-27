@@ -114,6 +114,9 @@ namespace LetThereBeLight
             Choose("name " + id, name.Length == 0 ? null : name);
         }
 
+        public static bool Hidden(string id) => Get("hide " + id, "0") == "1";
+        public static void Hide(string id, bool on) => Choose("hide " + id, on ? "1" : null);
+
         public static bool Light => Look == "light" || (Look != "dark" && Windows("AppsUseLightTheme"));
         public static bool TaskbarLight => Windows("SystemUsesLightTheme");
 

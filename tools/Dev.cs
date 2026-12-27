@@ -77,6 +77,7 @@ namespace LetThereBeLight
             {
                 Settings.Look = look;
                 Settings.Shortcuts = true;
+                Settings.Hide("m3", true);
                 Designs.Dress(look == "light");
                 foreach (float scale in new[] { 1f, 1.5f })
                     using (var engine = Fake(
@@ -126,7 +127,8 @@ namespace LetThereBeLight
                 new { Items = new List<Item>(), Missing = new List<Display> { laptop }, Looking = false, Hot = Painter.Retry },
                 new { Items = Sample(58, 82, 34).Skip(1).Take(1).ToList(), Missing = new List<Display> { tv }, Looking = false, Hot = Painter.Why },
                 new { Items = Sample(58, 82, 34), Missing = new List<Display> { dell, laptop, tv }, Looking = false, Hot = -1 },
-                new { Items = Sample(58, 82, 34), Missing = new List<Display> { dell }, Looking = true, Hot = -1 }
+                new { Items = Sample(58, 82, 34), Missing = new List<Display> { dell }, Looking = true, Hot = -1 },
+                new { Items = new List<Item>(), Missing = new List<Display>(), Looking = false, Hot = -1 }
             };
             foreach (var d in Designs.All)
                 using (var sheet = new Bitmap(cases.Length * 430, d.Columns ? 720 : 860))
@@ -137,7 +139,7 @@ namespace LetThereBeLight
                         d.Dress(look == 1);
                         using (var b = new SolidBrush(look == 0 ? D.C(0x3A4152) : D.C(0xC9D2E0))) g.FillRectangle(b, 0, look * sheet.Height / 2, sheet.Width, sheet.Height / 2);
                         for (int i = 0; i < cases.Length; i++)
-                            using (var bmp = Painter.Render(d, cases[i].Items, 1, cases[i].Hot, false, Screens.Empty(true, cases[i].Missing), Screens.Missing(cases[i].Missing, cases[i].Looking)))
+                            using (var bmp = Painter.Render(d, cases[i].Items, 1, cases[i].Hot, false, Screens.Empty(true, cases[i].Missing, cases[i].Missing.Count == 0), Screens.Missing(cases[i].Missing, cases[i].Looking)))
                                 g.DrawImageUnscaled(bmp, i * 430 + 10, look * sheet.Height / 2 + 4);
                     }
                     sheet.Save(Path.Combine(folder, "missing-" + d.Name.ToLowerInvariant() + ".png"), ImageFormat.Png);
@@ -389,6 +391,7 @@ namespace LetThereBeLight
             TestLevelBar(yes);
             TestMissing(yes);
             TestNames(yes);
+            TestHidden(yes);
             Directory.Delete(Settings.Folder, true);
             const int day = 420, night = 1140;
             check("noon", Auto.Daylight(720, day, night), 1);
@@ -997,7 +1000,7 @@ namespace LetThereBeLight
             yes("nothing missing means no notice", Screens.Missing(new List<Display>(), false) == null);
             yes("one missing screen is named", Screens.Missing(new List<Display> { bad }, false).Title == "LG");
             yes("a laptop screen has its own text", Screens.Missing(new List<Display> { panel }, false).Text != Screens.Missing(new List<Display> { bad }, false).Text);
-            yes("the first search shows no problem", Screens.Empty(false, new List<Display>()) == "Looking for screens");
+            yes("the first search shows no problem", Screens.Empty(false, new List<Display>(), false) == "Looking for screens");
 
             foreach (var d in Designs.All)
                 for (int n = 1; n <= 5; n++)
@@ -1076,6 +1079,53 @@ namespace LetThereBeLight
             }
             Settings.Rename(id, "");
             yes("a cleared name is gone", Settings.ScreenName(id) == null);
+        }
+
+        static void TestHidden(Action<string, bool> yes)
+        {
+            var screens = new[] { Screen("a", "DELL", true, 40), Screen("b", "LG", true, 60), Screen("tv", "TV", true, 20), Screen("old", "OLD", false) };
+            using (var engine = Fake(screens))
+            using (var auto = new Auto(engine))
+            using (var hotkeys = new Hotkeys())
+            using (var flyout = new Flyout(engine, auto))
+            {
+                Func<string, int> level = id => engine.Snapshot().First(d => d.Id == id).Value;
+                Settings.Hide("tv", true);
+                Settings.Hide("old", true);
+                Settings.Use(Settings.Folder);
+                yes("hidden screens are saved", Settings.Hidden("tv") && Settings.Hidden("old") && !Settings.Hidden("a"));
+                flyout.Sync(true);
+                yes("a hidden screen is not named as missing", flyout.Notice == null && flyout.Level == 50);
+                flyout.NudgeAll(5);
+                yes("the wheel and shortcuts skip a hidden screen", level("a") == 45 && level("b") == 65 && level("tv") == 20);
+                flyout.Apply(0, 70);
+                yes("all skips a hidden screen", level("a") == 70 && level("b") == 70 && level("tv") == 20);
+
+                foreach (string id in new[] { "a", "b", "tv" }) Settings.SetLevels(id, 90, 90);
+                Settings.Auto = true;
+                auto.Tick();
+                yes("auto brightness skips a hidden screen", level("a") == 90 && level("b") == 90 && level("tv") == 20);
+                Settings.Auto = false;
+                auto.Tick();
+
+                using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 4000, 4000), 1))
+                {
+                    window.Show();
+                    window.Open(SettingsWindow.ScreensPage);
+                    var show = All(window).OfType<Switch>().First(x => x.AccessibleName == "Show TV");
+                    yes("a hidden screen is off in settings", !show.Checked);
+                    show.Checked = true;
+                    window.Close();
+                }
+                flyout.Sync();
+                flyout.NudgeAll(5);
+                yes("a screen shown again moves", !Settings.Hidden("tv") && level("tv") == 25);
+
+                foreach (string id in new[] { "a", "b", "tv" }) Settings.Hide(id, true);
+                flyout.Sync();
+                flyout.NudgeAll(5);
+                yes("hiding every screen is safe", flyout.Level == null && level("a") == 95 && Screens.Empty(true, new List<Display>(), true) == "Your screens are hidden in settings");
+            }
         }
 
         static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));

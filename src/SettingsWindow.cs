@@ -148,7 +148,8 @@ namespace LetThereBeLight
 
         void BuildScreens()
         {
-            Row("Your screens", "Type a new name for a screen, or clear it to get the old name back.", 8);
+            Row("Your screens", "Type a new name, or clear it to get the old name back. A hidden screen is left alone by this app.", 8);
+            into.Controls.Add(new Words { Text = "Show", Px = P(12), Bounds = R(694, 36, 40, 18) });
             list = Group(Left0, 58, 720, 176);
             list.AutoScroll = true;
             none = new Words { Text = "No screens found yet", Px = P(13), Bounds = R(0, 8, 400, 20) };
@@ -186,7 +187,7 @@ namespace LetThereBeLight
                 list.AutoScrollPosition = Point.Empty;
                 for (int i = 0; i < screens.Count; i++)
                 {
-                    var row = new ScreenRow(screens[i].Id, s) { Bounds = R(0, i * 44, 700, 44) };
+                    var row = new ScreenRow(screens[i].Id, s) { Bounds = R(0, i * 44, 706, 44) };
                     rows.Add(row);
                     list.Controls.Add(row);
                 }
@@ -299,6 +300,7 @@ namespace LetThereBeLight
         readonly float s;
         readonly NameBox name;
         readonly Words status;
+        readonly Switch show;
         Kind kind;
         string own;
 
@@ -312,6 +314,9 @@ namespace LetThereBeLight
             status = new Words { Px = P(13), Bounds = new Rectangle(P(284), P(8), P(200), P(24)) };
             Controls.Add(name);
             Controls.Add(status);
+            show = new Switch { Bounds = new Rectangle(P(662), P(8), P(44), P(24)) };
+            show.CheckedChanged += (o, e) => { if (show.Checked == Settings.Hidden(Id)) Settings.Hide(Id, !show.Checked); };
+            Controls.Add(show);
         }
 
         int P(float v) => (int)Math.Round(v * s);
@@ -321,8 +326,11 @@ namespace LetThereBeLight
             kind = d.Internal ? Kind.Laptop : Kind.Monitor;
             own = d.Name;
             name.Fill(Screens.NameOf(d), "Name of " + own);
-            status.Alert = !d.Ok;
-            status.Text = d.Ok ? d.Value + "%" : "Does not answer";
+            bool hidden = Settings.Hidden(Id);
+            show.AccessibleName = "Show " + Screens.NameOf(d);
+            show.Checked = !hidden;
+            status.Alert = !d.Ok && !hidden;
+            status.Text = hidden ? "Hidden" : d.Ok ? d.Value + "%" : "Does not answer";
             Invalidate(true);
         }
 

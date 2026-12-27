@@ -50,7 +50,7 @@ namespace LetThereBeLight
             float daylight = Now;
             bool fading = daylight > 0 && daylight < 1;
             if (!fading) held.Clear();
-            var screens = engine.Snapshot().Where(d => d.Ok).ToList();
+            var screens = engine.Snapshot().Where(d => d.Ok && !Settings.Hidden(d.Id)).ToList();
             foreach (var gone in applied.Keys.Where(id => screens.All(d => d.Id != id)).ToList()) applied.Remove(gone);
             foreach (var d in screens)
             {
