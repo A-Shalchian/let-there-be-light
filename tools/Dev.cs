@@ -284,6 +284,7 @@ namespace LetThereBeLight
             MakesPersianShortcut(check);
             StopsTheOldCopy(check);
             WaitsForLockedFile(check);
+            RemovesEverything(check);
             KeepsLastValue(check);
             ReachesEveryScreen(check);
             KeepsSkippedScreen(check);
@@ -371,6 +372,32 @@ namespace LetThereBeLight
                 using (new Timer(_ => held.Dispose(), null, 300, Timeout.Infinite))
                     Files.Write(path, new MemoryStream(new byte[] { 1, 2, 3, 4 }));
                 check("install waits for a locked file", new FileInfo(path).Length, 4);
+            });
+        }
+
+        static void RemovesEverything(Action<string, double, double> check)
+        {
+            WithPersianFolder(folder =>
+            {
+                string app = Path.Combine(folder, "app"), exe = Path.Combine(app, "app.exe"), settings = Path.Combine(folder, "settings.ini");
+                Directory.CreateDirectory(app);
+                File.WriteAllText(exe, "");
+                File.WriteAllText(settings, "");
+                using (File.Open(settings, FileMode.Open, FileAccess.Read, FileShare.None)) Files.Delete(settings);
+                check("a locked file does not stop the uninstall", File.Exists(settings) ? 1 : 0, 1);
+                Files.Delete(settings);
+                Files.Delete(Path.Combine(folder, "gone", "settings.ini"));
+                Files.Delete(folder);
+                check("a folder with files in it is kept", Directory.Exists(app) ? 1 : 0, 1);
+                check("a free file is removed", File.Exists(settings) ? 1 : 0, 0);
+                var held = File.Open(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using (new Timer(_ => held.Dispose(), null, 2500, Timeout.Infinite))
+                {
+                    Files.DeleteLater(exe);
+                    var watch = Stopwatch.StartNew();
+                    while (Directory.Exists(app) && watch.ElapsedMilliseconds < 10000) Thread.Sleep(20);
+                }
+                check("the app folder goes away once its file is free", Directory.Exists(app) ? 1 : 0, 0);
             });
         }
 

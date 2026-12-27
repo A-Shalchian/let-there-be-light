@@ -243,16 +243,18 @@ namespace LetThereBeLight
         public static int Run(bool silent)
         {
             if (!silent && MessageBox.Show("Remove Let There Be Light from this computer?", "Let There Be Light", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
-            string exe = Application.ExecutablePath, folder = Path.GetDirectoryName(exe);
-            Running.Stop();
+            if (!Running.Stop())
+            {
+                if (!silent) MessageBox.Show("Let There Be Light is still open. Quit it first, then try again.", "Let There Be Light");
+                return 1;
+            }
             Settings.AtLogin = false;
             Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LetThereBeLight", false);
-            File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Let There Be Light.lnk"));
-            Directory.CreateDirectory(Settings.Folder);
-            foreach (var name in new[] { "settings.ini", "design.txt" }) File.Delete(Path.Combine(Settings.Folder, name));
-            if (!Directory.EnumerateFileSystemEntries(Settings.Folder).Any()) Directory.Delete(Settings.Folder);
+            Files.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Let There Be Light.lnk"));
+            foreach (var name in new[] { "settings.ini", "design.txt" }) Files.Delete(Path.Combine(Settings.Folder, name));
+            Files.Delete(Settings.Folder);
             if (!silent) MessageBox.Show("Let There Be Light is removed.", "Let There Be Light");
-            Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & del /q \"" + exe + "\" & rmdir \"" + folder + "\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+            Files.DeleteLater(Application.ExecutablePath);
             return 0;
         }
     }

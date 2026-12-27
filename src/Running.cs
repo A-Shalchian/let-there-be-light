@@ -55,6 +55,19 @@ namespace LetThereBeLight
                 }
                 catch (Exception e) when (tries < 20 && (e is IOException || e is UnauthorizedAccessException)) { Thread.Sleep(100); }
         }
+
+        public static void Delete(string path)
+        {
+            try { if (Directory.Exists(path)) Directory.Delete(path); else File.Delete(path); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public static void DeleteLater(string exe)
+        {
+            string wait = "for /l %i in (1,1,15) do if exist \"" + exe + "\" (ping -n 2 127.0.0.1 >nul & del /q \"" + exe + "\")";
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c (" + wait + ") & rmdir \"" + Path.GetDirectoryName(exe) + "\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+        }
     }
 
     static class AppIcon
