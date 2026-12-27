@@ -53,9 +53,11 @@ namespace LetThereBeLight
         readonly Timer delayed, retry;
         List<Display> displays = new List<Display>();
         readonly Dictionary<string, Display> known = new Dictionary<string, Display>();
+        readonly Dictionary<string, int> refused = new Dictionary<string, int>();
         readonly Hardware hardware;
         internal int[] Retries = { 3000, 10000, 30000 };
         internal int Quiet = 5000;
+        const int Enough = 3;
         int failures;
         bool retrying;
         long quietUntil, planned;
@@ -92,18 +94,21 @@ namespace LetThereBeLight
                 return displays.Select(d => new Display { Id = d.Id, Name = d.Name, Internal = d.Internal, Ok = d.Ok, Value = d.Value }).ToList();
         }
 
-        public void Set(string id, int value)
+        public bool Set(string id, int value, bool byUser = true)
         {
             value = Math.Max(0, Math.Min(100, value));
             lock (gate)
             {
                 var d = displays.Find(x => x.Id == id);
-                if (d == null || !d.Ok || d.Value == value) return;
+                if (d == null || !d.Ok) return false;
+                if (d.Value == value) return true;
+                if (!byUser && refused.TryGetValue(id, out int times) && times >= Enough) return false;
                 d.Value = value;
                 pending.Put(id, value);
                 touched[id] = clock.ElapsedMilliseconds;
             }
             signal.Set();
+            return true;
         }
 
         public void Refresh(int delayMs = 0)
@@ -130,6 +135,7 @@ namespace LetThereBeLight
         {
             lock (gate)
             {
+                refused.Clear();
                 failures = 0;
                 retrying = false;
                 retry.Change(Timeout.Infinite, Timeout.Infinite);
@@ -191,14 +197,21 @@ namespace LetThereBeLight
                 d = displays.Find(x => x.Id == id);
             }
             if (d == null) return true;
-            if (!Write(d, value))
+            bool sent = Write(d, value);
+            if (!sent)
             {
                 Thread.Sleep(60);
-                if (!Write(d, value))
-                {
-                    WriteFailed?.Invoke(id);
-                    Refresh(500);
-                }
+                sent = Write(d, value);
+            }
+            lock (gate)
+            {
+                refused.TryGetValue(id, out int times);
+                if (sent) refused.Remove(id); else refused[id] = times + 1;
+            }
+            if (!sent)
+            {
+                WriteFailed?.Invoke(id);
+                Refresh(500);
             }
             return true;
         }

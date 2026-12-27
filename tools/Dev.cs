@@ -12,6 +12,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace LetThereBeLight
 {
@@ -247,7 +248,7 @@ namespace LetThereBeLight
             Action<string, double, double> check = (what, got, want) =>
             {
                 bool ok = Math.Abs(got - want) < 0.011;
-                if (!ok) bad++;
+                if (!ok) Interlocked.Increment(ref bad);
                 Console.WriteLine((ok ? "PASS " : "FAIL ") + what + " got " + got.ToString("0.##") + " want " + want.ToString("0.##"));
             };
             const int day = 420, night = 1140;
@@ -280,17 +281,8 @@ namespace LetThereBeLight
             queue.Put("a", 77);
             queue.Take(out string x, out int newest);
             check("only the newest value is sent", x == "a" ? newest : 77, 77);
-            AddsUpWheelSteps(check);
-            MakesPersianShortcut(check);
-            StopsTheOldCopy(check);
-            WaitsForLockedFile(check);
-            RemovesEverything(check);
-            KeepsLastValue(check);
-            ReachesEveryScreen(check);
-            KeepsSkippedScreen(check);
-            KeepsLaptop(check);
-            KeepsTrying(check);
-            SurvivesBrokenScan(check);
+            var groups = new Action<Action<string, double, double>>[] { AddsUpWheelSteps, MakesPersianShortcut, StopsTheOldCopy, WaitsForLockedFile, RemovesEverything, KeepsLastValue, ReachesEveryScreen, KeepsSkippedScreen, KeepsLaptop, KeepsTrying, SurvivesBrokenScan, GivesUpOnRefusals };
+            Task.WaitAll(groups.Select(g => Task.Factory.StartNew(() => g(check), TaskCreationOptions.LongRunning)).ToArray());
             return bad;
         }
 
@@ -565,6 +557,71 @@ namespace LetThereBeLight
             }
         }
 
+        static void GivesUpOnRefusals(Action<string, double, double> check)
+        {
+            string saved = Settings.Folder;
+            WithPersianFolder(folder =>
+            {
+                Settings.Folder = folder;
+                Settings.Auto = true;
+                foreach (var id in new[] { "A", "B" }) Settings.SetLevels(id, 40, 40);
+                using (var bench = new Bench("A", "B"))
+                using (var auto = new Auto(bench.Engine))
+                {
+                    var hardware = bench.Hardware;
+                    var todo = new ConcurrentQueue<Action>();
+                    Func<Func<bool>, int, bool> pump = (ready, ms) => bench.Wait(() =>
+                    {
+                        while (todo.TryDequeue(out var next)) next();
+                        return ready();
+                    }, ms);
+                    Func<int> refused = () => hardware.Refused;
+                    Action rest = () =>
+                    {
+                        int seen = -1;
+                        for (int i = 0; i < 4 && seen != refused(); i++) { seen = refused(); pump(() => false, 900); }
+                    };
+                    bench.Engine.Changed += () => todo.Enqueue(auto.Tick);
+                    bench.Engine.WriteFailed += id => todo.Enqueue(() => auto.Missed(id));
+                    hardware.Refusing.Add("A");
+                    bench.Engine.Start();
+                    pump(() => false, 3000);
+                    int scans = hardware.Scans, tries = refused();
+                    check("a refused auto change is tried more than once", tries > 2 ? 1 : 0, 1);
+                    pump(() => false, 1500);
+                    check("searching stops when a screen keeps refusing", hardware.Scans - scans, 0);
+                    check("sending stops when a screen keeps refusing", refused() - tries, 0);
+                    check("the refusing screen shows its real level", bench.Value("A"), 70);
+                    check("the other screen got the auto level", hardware.Level["B"], 40);
+
+                    foreach (var id in new[] { "A", "B" }) Settings.SetLevels(id, 55, 55);
+                    auto.Tick();
+                    check("the other screen still follows auto", pump(() => hardware.Level["B"] == 55, 3000) ? 55 : -1, 55);
+                    check("a new auto level is not sent to the refusing screen", refused() - tries, 0);
+
+                    bench.Engine.Search();
+                    check("find screens again tries it again", pump(() => refused() > tries, 3000) ? 1 : 0, 1);
+                    rest();
+                    tries = refused();
+                    bench.Engine.Woke();
+                    check("waking up tries it again", pump(() => refused() > tries, 3000) ? 1 : 0, 1);
+                    rest();
+                    tries = refused();
+                    bench.Engine.Set("A", 20);
+                    check("a user change tries it again", pump(() => refused() > tries, 3000) ? 1 : 0, 1);
+                    rest();
+
+                    hardware.Refusing.Clear();
+                    bench.Engine.Set("A", 25);
+                    check("a user change gets through later", pump(() => hardware.Level["A"] == 25, 3000) ? 25 : -1, 25);
+                    Settings.SetLevels("A", 60, 60);
+                    auto.Tick();
+                    check("auto works again after one good write", pump(() => hardware.Level["A"] == 60, 3000) ? 60 : -1, 60);
+                }
+            });
+            Settings.Folder = saved;
+        }
+
         sealed class Bench : IDisposable
         {
             public readonly FakeHardware Hardware;
@@ -599,8 +656,8 @@ namespace LetThereBeLight
             int next;
             public readonly ConcurrentDictionary<string, uint> Level = new ConcurrentDictionary<string, uint>();
             public readonly ConcurrentDictionary<string, int> Panel = new ConcurrentDictionary<string, int>();
-            public readonly HashSet<string> Silent = new HashSet<string>(), Shut = new HashSet<string>(), Unplugged = new HashSet<string>(), Broken = new HashSet<string>();
-            public volatile int Scans, WriteMs;
+            public readonly HashSet<string> Silent = new HashSet<string>(), Shut = new HashSet<string>(), Unplugged = new HashSet<string>(), Broken = new HashSet<string>(), Refusing = new HashSet<string>();
+            public volatile int Scans, WriteMs, Refused;
 
             public FakeHardware(string[] ids)
             {
@@ -646,6 +703,7 @@ namespace LetThereBeLight
             {
                 string id = Id(handle);
                 if (id == null) return false;
+                if (Refusing.Contains(id)) { Refused++; return false; }
                 Thread.Sleep(WriteMs);
                 lock (writes) writes.Add(new KeyValuePair<string, int>(id, (int)value));
                 Level[id] = value;

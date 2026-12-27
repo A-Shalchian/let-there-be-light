@@ -12,8 +12,8 @@ namespace LetThereBeLight
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
         const string RunName = "LetThereBeLight";
-        public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LetThereBeLight");
-        static readonly string file = Path.Combine(Folder, "settings.ini");
+        public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LetThereBeLight");
+        static string file => Path.Combine(Folder, "settings.ini");
         static readonly Dictionary<string, string> values = Load();
         static bool dirty;
 

@@ -68,8 +68,7 @@ namespace LetThereBeLight
                 }
                 int target = Blend(day, night, daylight);
                 if (applied.TryGetValue(d.Id, out int last) && (last == target || (fading && Math.Abs(last - target) < 3))) continue;
-                applied[d.Id] = target;
-                engine.Set(d.Id, target);
+                if (engine.Set(d.Id, target, false)) applied[d.Id] = target;
             }
             Settings.Flush();
         }
