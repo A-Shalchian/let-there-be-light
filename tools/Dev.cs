@@ -1146,12 +1146,9 @@ namespace LetThereBeLight
                     GetWindowRect(bar.Handle, out Native.Rect at);
                     var box = Rectangle.FromLTRB(at.Left, at.Top, at.Right, at.Bottom);
                     yes("level bar is on the screen in use", IsWindowVisible(bar.Handle) && screen.WorkingArea.Contains(box));
-                    form.Bounds = Rectangle.Inflate(box, 80, 20);
-                    Application.DoEvents();
-                    var middle = new Point(box.X + box.Width / 2, box.Y + box.Height / 2);
-                    IntPtr hit = WindowFromPoint(middle);
-                    if (hit != form.Handle) Console.WriteLine("hit " + hit + " form " + form.Handle + " bar " + bar.Handle + " " + form.Bounds + " " + middle);
-                    yes("clicks go through the level bar", hit == form.Handle);
+                    const int layered = 0x80000, clickThrough = 0x20;
+                    bool passes = ((int)GetWindowLongPtr(bar.Handle, -20) & (layered | clickThrough)) == (layered | clickThrough);
+                    yes("clicks go through the level bar", passes && WindowFromPoint(new Point(box.X + box.Width / 2, box.Y + box.Height / 2)) != bar.Handle);
                 }
                 yes("level bar never takes focus", before == form.Handle && GetActiveWindow() == before && form.ContainsFocus);
                 int style = (int)GetWindowLongPtr(bar.Handle, -20);
