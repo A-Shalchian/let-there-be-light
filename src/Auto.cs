@@ -11,6 +11,7 @@ namespace LetThereBeLight
         readonly Engine engine;
         readonly Timer timer = new Timer { Interval = 30000 };
         readonly Dictionary<string, int> applied = new Dictionary<string, int>();
+        readonly HashSet<string> held = new HashSet<string>();
         bool? wasOn;
 
         public Auto(Engine engine)
@@ -45,10 +46,15 @@ namespace LetThereBeLight
             timer.Enabled = Settings.Auto;
             bool switchedOn = Settings.Auto && wasOn == false;
             wasOn = Settings.Auto;
-            if (!Settings.Auto) { applied.Clear(); return; }
+            if (!Settings.Auto) { Forget(); return; }
             float daylight = Now;
-            foreach (var d in engine.Snapshot().Where(d => d.Ok))
+            bool fading = daylight > 0 && daylight < 1;
+            if (!fading) held.Clear();
+            var screens = engine.Snapshot().Where(d => d.Ok).ToList();
+            foreach (var gone in applied.Keys.Where(id => screens.All(d => d.Id != id)).ToList()) applied.Remove(gone);
+            foreach (var d in screens)
             {
+                if (held.Contains(d.Id)) continue;
                 if (!Settings.Levels(d.Id, out int day, out int night))
                 {
                     if (daylight >= 0.5f) { day = d.Value; night = Clamp(Math.Max(10, d.Value * 0.55)); }
@@ -61,7 +67,7 @@ namespace LetThereBeLight
                     Settings.SetLevels(d.Id, day, night);
                 }
                 int target = Blend(day, night, daylight);
-                if (applied.TryGetValue(d.Id, out int last) && last == target) continue;
+                if (applied.TryGetValue(d.Id, out int last) && (last == target || (fading && Math.Abs(last - target) < 3))) continue;
                 applied[d.Id] = target;
                 engine.Set(d.Id, target);
             }
@@ -74,10 +80,17 @@ namespace LetThereBeLight
             float daylight = Now;
             Teach(ref day, ref night, value, daylight);
             Settings.SetLevels(id, day, night);
-            applied[id] = Blend(day, night, daylight);
+            applied[id] = value;
+            if (Math.Abs(Blend(day, night, daylight) - value) > 1) held.Add(id);
         }
 
-        public void Forget() => applied.Clear();
+        public void Missed(string id) => applied.Remove(id);
+
+        public void Forget()
+        {
+            applied.Clear();
+            held.Clear();
+        }
 
         public void Dispose() => timer.Dispose();
     }
