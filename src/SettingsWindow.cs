@@ -272,7 +272,12 @@ namespace LetThereBeLight
             }
         }
 
-        public void Open(int page) => ((RadioButton)Controls[0].Controls[page]).Checked = true;
+        public void Open(int page)
+        {
+            var tab = (RadioButton)Controls[0].Controls[page];
+            tab.Checked = true;
+            tab.Select();
+        }
 
         void Reskin()
         {
