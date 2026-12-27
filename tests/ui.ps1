@@ -1,0 +1,77 @@
+param([string]$Exe = "$PSScriptRoot\..\build\LetThereBeLight.exe", [string]$Out = "$PSScriptRoot\..\build")
+$ErrorActionPreference = 'Stop'
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System; using System.Drawing; using System.Runtime.InteropServices; using System.Text; using System.Collections.Generic;
+public static class W {
+  [StructLayout(LayoutKind.Sequential)] public struct R { public int L,T,Rt,B; }
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct PM { public IntPtr h; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string d; }
+  delegate bool E(IntPtr h, IntPtr l); delegate bool P(IntPtr h, IntPtr dc, ref R r, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(E e, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+  [DllImport("user32.dll")] public static extern int GetGuiResources(IntPtr p, int k);
+  [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr a, IntPtr b, P p, IntPtr l);
+  [DllImport("dxva2.dll")] static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr h, uint n, [Out] PM[] a);
+  [DllImport("dxva2.dll")] static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr h, byte c, IntPtr t, out uint cur, out uint max);
+  [DllImport("dxva2.dll")] static extern bool SetVCPFeature(IntPtr h, byte c, uint v);
+  [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitors(uint n, PM[] a);
+  public static IntPtr Find(int pid) { IntPtr f = IntPtr.Zero; EnumWindows(delegate(IntPtr h, IntPtr l) { uint p; GetWindowThreadProcessId(h, out p); var s = new StringBuilder(99); GetWindowText(h, s, 99); if (p == pid && s.ToString() == "Let There Be Light") f = h; return true; }, IntPtr.Zero); return f; }
+  public static int External() { return External(-1); }
+  public static int External(int set) { int v = -1; EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, delegate(IntPtr h, IntPtr dc, ref R r, IntPtr l) { var a = new PM[1]; uint c, m; if (GetPhysicalMonitorsFromHMONITOR(h, 1, a)) { if (set >= 0) { SetVCPFeature(a[0].h, 0x10, (uint)set); System.Threading.Thread.Sleep(200); } if (GetVCPFeatureAndVCPFeatureReply(a[0].h, 0x10, IntPtr.Zero, out c, out m)) v = (int)c; DestroyPhysicalMonitors(1, a); } return true; }, IntPtr.Zero); return v; }
+  public static void Send(IntPtr h, uint m, int w, double x, double y) { SendMessage(h, m, (IntPtr)w, (IntPtr)(((int)y << 16) | ((int)x & 0xFFFF))); }
+}
+'@
+[void][W]::SetProcessDpiAwarenessContext([IntPtr]-4)
+$panel = { (Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightness).CurrentBrightness }
+$before = @{ External = [W]::External(); Laptop = & $panel }
+if ($env:RESTORE_EXTERNAL) { $before.External = [int]$env:RESTORE_EXTERNAL }
+$watch = [Diagnostics.Stopwatch]::StartNew()
+$app = Start-Process $Exe -PassThru
+do { Start-Sleep -Milliseconds 15; $h = [W]::Find($app.Id) } until (($h -ne 0 -and [W]::IsWindowVisible($h)) -or $watch.ElapsedMilliseconds -gt 8000)
+"start to visible: $($watch.ElapsedMilliseconds) ms"
+Start-Sleep -Milliseconds 1500
+$r = New-Object W+R
+$state = @{ s = 1.0 }
+function Update-Scale([double]$width) { [void][W]::GetWindowRect($h, [ref]$script:r); $state.s = ($script:r.Rt - $script:r.L) / ($width + 52) }
+function Send-At([uint32]$m, [int]$w, [double]$x, [double]$y) { [W]::Send($h, $m, $w, ($x + 26) * $state.s, ($y + 26) * $state.s) }
+try {
+    Update-Scale 340
+    "scale $([math]::Round($state.s, 2)), window $($r.Rt - $r.L)x$($r.B - $r.T)"
+    $row = 16 + 90 + 40
+    Send-At 0x201 1 170 $row; Send-At 0x202 0 170 $row; Start-Sleep -Milliseconds 700
+    "click row 2 at 50%: external $([W]::External()), laptop $(& $panel)"
+    $drag = [Diagnostics.Stopwatch]::StartNew()
+    Send-At 0x201 1 100 $row
+    for ($i = 0; $i -lt 60; $i++) { Send-At 0x200 1 (100 + $i * 2) $row }
+    Send-At 0x202 0 218 $row
+    "drag: $([math]::Round($drag.ElapsedMilliseconds / 60, 1)) ms per frame"
+    Start-Sleep -Milliseconds 700
+    "drag end expected 68: external $([W]::External())"
+    [void][W]::GetWindowRect($h, [ref]$r)
+    [W]::Send($h, 0x20A, (120 -shl 16), $r.L + 196 * $state.s, $r.T + ($row + 26) * $state.s); Start-Sleep -Milliseconds 600
+    "scroll up expected 73: external $([W]::External())"
+    Send-At 0x201 1 170 56; Send-At 0x202 0 170 56; Start-Sleep -Milliseconds 900
+    "all at 50%: external $([W]::External()), laptop $(& $panel)"
+    Add-Type -AssemblyName System.Drawing
+    [void][W]::GetWindowRect($h, [ref]$r)
+    $shot = New-Object Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T)
+    $g = [Drawing.Graphics]::FromImage($shot); $g.CopyFromScreen($r.L, $r.T, 0, 0, $shot.Size); $g.Dispose(); $shot.Save("$Out\live.png"); $shot.Dispose()
+    $app.Refresh(); $handles = [W]::GetGuiResources($app.Handle, 0)
+    $flip = [Diagnostics.Stopwatch]::StartNew()
+    for ($i = 0; $i -lt 60; $i++) { [void][W]::SendMessage($h, 0x100, [IntPtr]0x22, [IntPtr]0); [void][W]::GetWindowRect($h, [ref]$r); [W]::Send($h, 0x201, 1, 52 * $state.s, ($r.B - $r.T) - 48 * $state.s); [W]::Send($h, 0x202, 0, 52 * $state.s, ($r.B - $r.T) - 48 * $state.s) }
+    "60 design switches: $([math]::Round($flip.ElapsedMilliseconds / 60)) ms each, alive: $(-not $app.HasExited), GDI handles $handles -> $([W]::GetGuiResources($app.Handle, 0))"
+}
+finally {
+    [W]::Send($h, 0x201, 1, 0, 0)
+    $app.Refresh(); $cpu = $app.TotalProcessorTime; Start-Sleep 5; $app.Refresh()
+    "idle CPU over 5s: $([math]::Round(($app.TotalProcessorTime - $cpu).TotalMilliseconds)) ms, private $([math]::Round($app.PrivateMemorySize64 / 1MB)) MB, working set $([math]::Round($app.WorkingSet64 / 1MB)) MB"
+    if (-not $app.HasExited) { Stop-Process -Id $app.Id }
+    $m = Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods
+    [void](Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]0; Brightness = [byte]$before.Laptop })
+    Start-Sleep -Milliseconds 300
+    "restored: external $([W]::External($before.External)), laptop $(& $panel)"
+}
