@@ -11,6 +11,7 @@ namespace LetThereBeLight
     sealed class Flyout : Form
     {
         readonly Engine engine;
+        readonly Auto auto;
         readonly Timer frames = new Timer { Interval = 15 };
         readonly List<Item> items = new List<Item>();
         int design;
@@ -20,13 +21,16 @@ namespace LetThereBeLight
         Rectangle home;
         Canvas canvas;
 
-        public event Action<Point> MenuWanted;
+        public event Action SettingsWanted;
+        public Rectangle Home => home;
+        public float Zoom => scale;
         public DateTime HiddenAt { get; private set; }
 
-        public Flyout(Engine engine)
+        public Flyout(Engine engine, Auto auto)
         {
             this.engine = engine;
-            design = Designs.Find(Settings.Design);
+            this.auto = auto;
+            Redress();
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
@@ -47,15 +51,11 @@ namespace LetThereBeLight
             }
         }
 
-        public int DesignIndex
+        public void Redress()
         {
-            get => design;
-            set
-            {
-                design = (value + Designs.All.Length) % Designs.All.Length;
-                Settings.Design = Designs.All[design].Name;
-                if (Visible) { Place(); Draw(); }
-            }
+            design = Designs.Find(Settings.Theme);
+            Designs.Dress(Settings.Light);
+            if (Visible) { Place(); Draw(); }
         }
 
         public void Sync()
@@ -79,9 +79,7 @@ namespace LetThereBeLight
 
         public void Popup(Rectangle anchor)
         {
-            var screen = Screen.FromRectangle(anchor);
-            home = screen.WorkingArea;
-            scale = ScaleOf(screen);
+            Aim(anchor);
             hot = active = -1;
             reveal = 0;
             Place();
@@ -93,6 +91,13 @@ namespace LetThereBeLight
             engine.RefreshIfStale();
         }
 
+        public void Aim(Rectangle anchor)
+        {
+            var screen = Screen.FromRectangle(anchor);
+            home = screen.WorkingArea;
+            scale = ScaleOf(screen);
+        }
+
         public void Dismiss()
         {
             if (!Visible) return;
@@ -100,6 +105,7 @@ namespace LetThereBeLight
             dragging = false;
             HiddenAt = DateTime.UtcNow;
             Hide();
+            Settings.Flush();
             Painter.Forget();
             canvas?.Dispose();
             canvas = null;
@@ -137,7 +143,7 @@ namespace LetThereBeLight
                 canvas?.Dispose();
                 canvas = new Canvas(size);
             }
-            Painter.Render(canvas.Bitmap, Designs.All[design], items, scale, hot, design, empty);
+            Painter.Render(canvas.Bitmap, Designs.All[design], items, scale, hot, Settings.Auto, empty);
             float ease = 1 - (1 - reveal) * (1 - reveal);
             Push(size, new Point(Left, Top + (int)((1 - ease) * 14 * scale)), (byte)(ease * 255));
         }
@@ -148,7 +154,7 @@ namespace LetThereBeLight
         {
             var d = Designs.All[design];
             int n = Math.Max(1, items.Count);
-            for (int b = Painter.Prev; b <= Painter.Menu; b++) if (Painter.Button(d, n, b).Contains(p)) return b;
+            for (int b = Painter.AutoSwitch; b <= Painter.Menu; b++) if (Painter.Button(d, n, b).Contains(p)) return b;
             for (int i = 0; i < items.Count; i++) if (d.Cell(i, n).Contains(p)) return i;
             return -1;
         }
@@ -160,7 +166,12 @@ namespace LetThereBeLight
             items[index].Value = value;
             if (items[index].Kind == Kind.All)
                 foreach (var i in items) i.Value = value;
-            foreach (var i in items) if (i.Kind != Kind.All) engine.Set(i.Id, i.Value);
+            foreach (var i in items)
+            {
+                if (i.Kind == Kind.All || (index != 0 && i != items[index] && items[0].Kind == Kind.All)) continue;
+                engine.Set(i.Id, i.Value);
+                auto.Learn(i.Id, i.Value);
+            }
             var screens = items.Where(i => i.Kind != Kind.All).ToList();
             if (items[0].Kind == Kind.All && index != 0) items[0].Value = (int)Math.Round(screens.Average(i => i.Value));
             if (Visible) frames.Start();
@@ -175,7 +186,6 @@ namespace LetThereBeLight
         {
             var d = Designs.All[design];
             int v = d.ValueAt(d.Cell(active, Math.Max(1, items.Count)), p);
-            if (!first && d.Axis == Axis.Dial && Math.Abs(v - items[active].Value) > 50) return;
             Apply(active, v);
             if (!first) foreach (var i in items) i.Shown = i.Value;
             Draw();
@@ -185,9 +195,8 @@ namespace LetThereBeLight
         {
             var p = Local(e.Location);
             int hit = Hit(p);
-            if (e.Button == MouseButtons.Right || hit == Painter.Menu) { MenuWanted?.Invoke(PointToScreen(e.Location)); return; }
-            if (hit == Painter.Prev) DesignIndex--;
-            else if (hit == Painter.Next) DesignIndex++;
+            if (hit == Painter.Menu) SettingsWanted?.Invoke();
+            else if (hit == Painter.AutoSwitch) Settings.Auto = !Settings.Auto;
             else if (hit >= 0) { active = selected = hit; dragging = true; Drag(p, true); }
         }
 
@@ -196,7 +205,7 @@ namespace LetThereBeLight
             var p = Local(e.Location);
             if (dragging && active >= 0 && active < items.Count) { Drag(p, false); return; }
             int now = Hit(p);
-            int button = now >= Painter.Prev ? now : -1;
+            int button = now >= Painter.AutoSwitch ? now : -1;
             Cursor = now >= 0 ? Cursors.Hand : Cursors.Default;
             if (button != hot) { hot = button; Draw(); }
         }
@@ -221,10 +230,7 @@ namespace LetThereBeLight
 
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
-            var d = Designs.All[design];
             if (key == Keys.Escape) { Dismiss(); return true; }
-            if (key == Keys.PageDown) { DesignIndex++; return true; }
-            if (key == Keys.PageUp) { DesignIndex--; return true; }
             if (items.Count == 0) return base.ProcessCmdKey(ref msg, key);
             if (key == Keys.Tab) { selected = (selected + 1) % items.Count; return true; }
             if (key == Keys.Right || key == Keys.Up) { Apply(selected, items[selected].Value + 5); return true; }
