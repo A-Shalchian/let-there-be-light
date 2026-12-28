@@ -72,4 +72,7 @@ const open = () => {
   if (target instanceof HTMLDetailsElement) target.open = true;
 };
 addEventListener('hashchange', open);
+document.addEventListener('click', (e) => {
+  if (e.target.closest?.('a[href^="#"]')?.hash === location.hash) open();
+});
 open();
