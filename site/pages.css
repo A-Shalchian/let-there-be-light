@@ -52,7 +52,7 @@ a:hover { text-decoration-thickness: 3px; }
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; padding-inline: var(--edge); background: var(--sky); }
 .top nav { display: flex; flex: none; gap: clamp(16px, 3vw, 36px); }
-.top nav a { display: inline-flex; align-items: center; min-height: 44px; }
+.top nav a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
 .top [aria-current] { text-decoration-thickness: 3px; }
 .name { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 600; line-height: 1.2; text-decoration: none; }
 .name img { flex: none; border-radius: 8px; }
@@ -222,7 +222,7 @@ code { font-family: Consolas, ui-monospace, Menlo, monospace; font-size: 0.95em;
 .hills .front { fill: var(--ground); }
 
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 40px; margin-top: -1px; padding: 12px var(--edge-end) 40px var(--edge); background: var(--ground); }
-.foot p a, .foot nav a { display: inline-flex; align-items: center; min-height: 44px; }
+.foot p a, .foot nav a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
 .foot nav { display: flex; flex-wrap: wrap; gap: 0 28px; }
 
 @media (min-width: 700px) {
