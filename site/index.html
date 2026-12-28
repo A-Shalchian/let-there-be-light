@@ -3,133 +3,195 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Let There Be Light: a brightness slider for every screen on Windows</title>
-  <meta name="description" content="A small Windows tray app. Click the sun next to the clock to set the brightness of your laptop and external monitors. Six themes, each dark or light.">
+  <title>External monitor brightness on Windows 11: Let There Be Light</title>
+  <meta name="description" content="Change the brightness of external monitors and laptop screens on Windows 11 with a slider next to the clock. Free, about 195 KB, no account.">
   <meta name="theme-color" content="#070a20">
   <link rel="canonical" href="https://light.itsarash.dev/">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Let There Be Light">
   <meta property="og:url" content="https://light.itsarash.dev/">
-  <meta property="og:title" content="Let There Be Light">
-  <meta property="og:description" content="One brightness slider for every screen, next to the clock on Windows. Six themes, each dark or light.">
+  <meta property="og:title" content="External monitor brightness on Windows 11: Let There Be Light">
+  <meta property="og:description" content="Change the brightness of external monitors and laptop screens on Windows 11 with a slider next to the clock. Free, about 195 KB, no account.">
   <meta property="og:image" content="https://light.itsarash.dev/og.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="A monitor and a laptop next to the app's Horizon theme, with every slider at 90%.">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="External monitor brightness on Windows 11: Let There Be Light">
+  <meta name="twitter:description" content="Change the brightness of external monitors and laptop screens on Windows 11 with a slider next to the clock. Free, about 195 KB, no account.">
+  <meta name="twitter:image" content="https://light.itsarash.dev/og.jpg">
+  <meta name="twitter:image:alt" content="A monitor and a laptop next to the app's Horizon theme, with every slider at 90%.">
   <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="rail.css">
   <script src="page.js" defer></script>
+  <script src="rail.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://light.itsarash.dev/#site",
+        "url": "https://light.itsarash.dev/",
+        "name": "Let There Be Light",
+        "inLanguage": "en"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://light.itsarash.dev/#app",
+        "name": "Let There Be Light",
+        "url": "https://light.itsarash.dev/",
+        "description": "A Windows tray app that sets the brightness of laptop screens and external monitors.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Windows 11",
+        "softwareVersion": "1.0.1",
+        "fileSize": "195 KB",
+        "downloadUrl": "https://light.itsarash.dev/LetThereBeLight-Setup.exe",
+        "installUrl": "https://light.itsarash.dev/install",
+        "image": "https://light.itsarash.dev/og.jpg",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Arash Shalchian",
+          "url": "https://itsarash.dev"
+        },
+        "sameAs": "https://github.com/A-Shalchian/let-there-be-light"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to the content</a>
-  <header>
-    <a class="name" href="#main"><img src="icon-64.png" width="32" height="32" alt="">Let There Be Light</a>
-    <nav aria-label="Page">
-      <a href="#themes">Themes</a>
-      <a href="#install">Install</a>
-      <a class="wide" href="https://github.com/A-Shalchian/let-there-be-light">GitHub</a>
-    </nav>
-  </header>
 
   <main id="main">
-    <div class="hero">
-      <div class="pitch">
-        <h1>Let there <span>be light</span></h1>
-        <p class="lead">A brightness slider for every screen you have, behind one sun icon next to the Windows clock.</p>
-        <div class="get">
-          <a class="button" href="LetThereBeLight-Setup.exe" download>Download for Windows</a>
-          <p class="note">The installer is not code signed, so Windows may show "Windows protected your PC". Choose More info, then Run anyway.</p>
+    <div class="day">
+      <div class="hero" data-rail>
+        <header>
+          <a class="name" href="/"><img src="icon-64.png" width="32" height="32" alt="">Let There Be Light</a>
+          <nav aria-label="Page">
+            <a href="/themes">Themes</a>
+            <a href="/install">Install</a>
+            <a class="wide" href="https://github.com/A-Shalchian/let-there-be-light">GitHub</a>
+          </nav>
+        </header>
+
+        <div class="pitch">
+          <h1>Let there <span>be light</span></h1>
+          <p class="lead">A brightness slider for every screen you have, behind one sun icon next to the Windows clock.</p>
+          <div class="get">
+            <a class="button" href="LetThereBeLight-Setup.exe" download>Download for Windows</a>
+            <p class="note">Free, about 195 KB. <a href="/install">How to install it</a></p>
+          </div>
         </div>
-      </div>
 
-      <div class="demo">
-        <video id="demo" width="1280" height="800" poster="media/demo-poster.webp" muted loop playsinline preload="none" aria-label="The Horizon theme in use next to a monitor and a laptop. The screens get brighter and darker as the sliders move.">
-          <source src="media/demo.webm" type="video/webm">
-          <source src="media/demo.mp4" type="video/mp4">
-        </video>
-        <button type="button" id="play" hidden>Play demo</button>
-      </div>
+        <div class="scene">
+          <div class="stars" aria-hidden="true"></div>
+          <div class="path" aria-hidden="true"><div class="sun"></div></div>
+          <svg class="hill back" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100L0 34.8 20 31.3 40 28.0 60 25.1 80 22.6 100 20.5 120 19.0 140 18.0 160 17.6 180 17.9 200 18.6 220 20.0 240 21.9 260 24.3 280 27.1 300 30.2 320 33.7 340 37.3 360 41.1 380 44.9 400 48.6 420 52.2 440 55.5 460 58.5 480 61.1 500 63.2 520 64.8 540 65.9 560 66.3 580 66.2 600 65.5 620 64.3 640 62.5 660 60.2 680 57.4 700 54.3 720 50.9 740 47.3 760 43.5 780 39.7 800 36.0 820 32.4 840 29.0 860 26.0 880 23.3 900 21.1 920 19.4 940 18.3 960 17.7 980 17.7 1000 18.3 1020 19.5 1040 21.2 1060 23.5 1080 26.1 1100 29.2 1120 32.6 1140 36.2 1160 39.9 1180 43.7 1200 47.4L1200 100Z"/></svg>
+          <svg class="hill front" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100L0 61.5 20 63.0 40 64.7 60 66.6 80 68.5 100 70.5 120 72.4 140 74.3 160 76.1 180 77.7 200 79.2 220 80.4 240 81.4 260 82.1 280 82.5 300 82.6 320 82.4 340 81.9 360 81.1 380 80.0 400 78.7 420 77.2 440 75.5 460 73.7 480 71.8 500 69.8 520 67.9 540 66.0 560 64.2 580 62.5 600 61.0 620 59.8 640 58.8 660 58.0 680 57.6 700 57.4 720 57.6 740 58.0 760 58.8 780 59.8 800 61.0 820 62.5 840 64.2 860 66.0 880 67.9 900 69.8 920 71.8 940 73.7 960 75.5 980 77.2 1000 78.7 1020 80.0 1040 81.1 1060 81.9 1080 82.4 1100 82.6 1120 82.5 1140 82.1 1160 81.4 1180 80.4 1200 79.2L1200 100Z"/></svg>
+        </div>
 
-      <div class="scene">
-        <div class="stars" aria-hidden="true"></div>
-        <svg class="arc" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100.0 50 92.2 100 84.4 150 76.7 200 69.1 250 61.7 300 54.6 350 47.8 400 41.2 450 35.1 500 29.3 550 24.0 600 19.1 650 14.7 700 10.9 750 7.6 800 4.9 850 2.8 900 1.2 950 0.3 1000 0.0"/></svg>
-        <input id="light" type="range" min="0" max="100" value="0" aria-labelledby="light-name" aria-describedby="light-hint">
-        <div class="sun" aria-hidden="true"></div>
-        <svg class="hill back" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100L0 34.8 20 31.3 40 28.0 60 25.1 80 22.6 100 20.5 120 19.0 140 18.0 160 17.6 180 17.9 200 18.6 220 20.0 240 21.9 260 24.3 280 27.1 300 30.2 320 33.7 340 37.3 360 41.1 380 44.9 400 48.6 420 52.2 440 55.5 460 58.5 480 61.1 500 63.2 520 64.8 540 65.9 560 66.3 580 66.2 600 65.5 620 64.3 640 62.5 660 60.2 680 57.4 700 54.3 720 50.9 740 47.3 760 43.5 780 39.7 800 36.0 820 32.4 840 29.0 860 26.0 880 23.3 900 21.1 920 19.4 940 18.3 960 17.7 980 17.7 1000 18.3 1020 19.5 1040 21.2 1060 23.5 1080 26.1 1100 29.2 1120 32.6 1140 36.2 1160 39.9 1180 43.7 1200 47.4L1200 100Z"/></svg>
-        <svg class="hill front" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100L0 61.5 20 63.0 40 64.7 60 66.6 80 68.5 100 70.5 120 72.4 140 74.3 160 76.1 180 77.7 200 79.2 220 80.4 240 81.4 260 82.1 280 82.5 300 82.6 320 82.4 340 81.9 360 81.1 380 80.0 400 78.7 420 77.2 440 75.5 460 73.7 480 71.8 500 69.8 520 67.9 540 66.0 560 64.2 580 62.5 600 61.0 620 59.8 640 58.8 660 58.0 680 57.6 700 57.4 720 57.6 740 58.0 760 58.8 780 59.8 800 61.0 820 62.5 840 64.2 860 66.0 880 67.9 900 69.8 920 71.8 940 73.7 960 75.5 980 77.2 1000 78.7 1020 80.0 1040 81.1 1060 81.9 1080 82.4 1100 82.6 1120 82.5 1140 82.1 1160 81.4 1180 80.4 1200 79.2L1200 100Z"/></svg>
-      </div>
-
-      <div class="level">
-        <p><label id="light-name" for="light">Brightness of this page</label> <span id="light-hint">Drag the sun<span class="keys">, or press the arrow keys</span>.</span></p>
-        <p class="percent" aria-hidden="true">0%</p>
+        <div class="level">
+          <p><strong>Brightness of this page</strong> <span class="hint">Scroll down to raise the sun.</span></p>
+          <p class="percent" aria-hidden="true">15%</p>
+        </div>
       </div>
     </div>
 
-    <section id="themes">
-      <h2>Six themes, each dark or light</h2>
-      <p class="intro">Press the three dots in the panel to open Settings and choose one. Set the look to light, dark or auto. Auto follows the light or dark setting of Windows.</p>
-      <div class="switcher">
-        <div class="stage"><img id="shot" src="media/horizon-dark.webp" width="392" height="380" loading="lazy" decoding="async" alt="Horizon theme, dark: each slider is a small landscape, and the sun rises over the hills as brightness goes up."></div>
-        <form>
-          <fieldset class="looks">
-            <legend>Look</legend>
-            <label><input type="radio" name="look" value="dark" checked><span>Dark</span></label>
-            <label><input type="radio" name="look" value="light"><span>Light</span></label>
-          </fieldset>
-          <fieldset class="names">
-            <legend>Theme</legend>
-            <label class="face-horizon"><input type="radio" name="theme" value="Horizon" data-alt="each slider is a small landscape, and the sun rises over the hills as brightness goes up." checked><span>Horizon</span></label>
-            <label class="face-native"><input type="radio" name="theme" value="Native" data-alt="plain sliders in the style of Windows."><span>Native</span></label>
-            <label class="face-capsule"><input type="radio" name="theme" value="Capsule" data-alt="wide pill bars that fill from the left."><span>Capsule</span></label>
-            <label class="face-pillars"><input type="radio" name="theme" value="Pillars" data-alt="upright rounded bars that fill from the bottom."><span>Pillars</span></label>
-            <label class="face-eclipse"><input type="radio" name="theme" value="Eclipse" data-alt="a moon slides off the sun as brightness goes up."><span>Eclipse</span></label>
-            <label class="face-hearts"><input type="radio" name="theme" value="Hearts" data-alt="rows of pixel hearts, like a health bar in an old game."><span>Hearts</span></label>
-          </fieldset>
-        </form>
+    <section id="themes" class="morning" data-rail>
+      <div class="heading">
+        <h2>Pick a look</h2>
+        <p class="intro">Six themes, each dark or light. Change it any time in Settings. <a href="/themes">See all six on one page</a></p>
       </div>
+      <form class="switcher">
+        <fieldset class="names">
+          <legend>Theme</legend>
+          <label class="face-horizon"><input type="radio" name="theme" value="Horizon" data-alt="each slider is a small landscape, and the sun rises over the hills as brightness goes up." checked><span>Horizon</span></label>
+          <label class="face-native"><input type="radio" name="theme" value="Native" data-alt="plain sliders in the style of Windows."><span>Native</span></label>
+          <label class="face-capsule"><input type="radio" name="theme" value="Capsule" data-alt="wide pill bars that fill from the left."><span>Capsule</span></label>
+          <label class="face-pillars"><input type="radio" name="theme" value="Pillars" data-alt="upright rounded bars that fill from the bottom."><span>Pillars</span></label>
+          <label class="face-eclipse"><input type="radio" name="theme" value="Eclipse" data-alt="a moon slides off the sun as brightness goes up."><span>Eclipse</span></label>
+          <label class="face-hearts"><input type="radio" name="theme" value="Hearts" data-alt="rows of pixel hearts, like a health bar in an old game."><span>Hearts</span></label>
+        </fieldset>
+        <fieldset class="looks">
+          <legend>Look</legend>
+          <label><input type="radio" name="look" value="dark" checked><span>Dark</span></label>
+          <label><input type="radio" name="look" value="light"><span>Light</span></label>
+        </fieldset>
+        <div class="stage"><img id="shot" src="media/horizon-dark.webp" width="392" height="380" decoding="async" alt="Horizon theme, dark: each slider is a small landscape, and the sun rises over the hills as brightness goes up."></div>
+      </form>
     </section>
 
-    <section class="split">
+    <section id="how" class="noon" data-rail>
       <h2>How it works</h2>
-      <div>
+      <div class="works">
+        <div class="demo">
+          <video id="demo" width="1280" height="800" poster="media/demo-poster.webp" muted loop playsinline preload="none" aria-label="The Horizon theme in use next to a monitor and a laptop. The screens get brighter and darker as the sliders move.">
+            <source src="media/demo.webm" type="video/webm">
+            <source src="media/demo.mp4" type="video/mp4">
+          </video>
+          <button type="button" id="play" hidden>Play demo</button>
+        </div>
         <dl>
-          <div><dt>Click the sun icon</dt><dd>A panel opens with one slider per screen. If you have more than one screen, an "All" slider moves them together.</dd></div>
-          <div><dt>Scroll over the icon</dt><dd>The brightness changes and the panel can stay closed.</dd></div>
-          <div><dt>Use the keyboard</dt><dd><kbd>Arrow keys</kbd> change the brightness while the panel is open. <kbd>Esc</kbd> closes it.</dd></div>
-          <div><dt>Let it follow the clock</dt><dd>Auto brightness fades between a day level and a night level, at times you set. Each fade takes an hour. Move a slider any time and the app remembers the new level for that part of the day. It goes by the clock and does not sense the light in your room.</dd></div>
-          <div><dt>Pick a tray icon</dt><dd>Settings has 16 to choose from. You start with a sun whose rays go from dim to bright.</dd></div>
-          <div><dt>Unplug a monitor</dt><dd>The app finds your screens again after you replug one or wake the computer.</dd></div>
+          <div><dt>Click the sun icon</dt><dd>You get one slider per screen, and an "All" slider that moves them together.</dd></div>
+          <div><dt>Or scroll over it</dt><dd>The brightness changes without opening anything.</dd></div>
+          <div><dt>Let it follow the clock</dt><dd>Auto brightness fades between a day level and a night level, at times you set. It does not sense the light in your room.</dd></div>
+          <div><dt>Unplug a monitor</dt><dd>The app finds your screens again when you plug one back in or wake the computer.</dd></div>
         </dl>
-        <p class="aside">On the Windows 11 laptop we measured, the panel opens in under a second. The app holds about 30 MB of memory and uses no measurable CPU when idle. It makes no network requests.</p>
       </div>
+      <p class="aside">It holds about 30 MB of memory, uses no measurable CPU when idle and makes no network requests. We measured this on one Windows 11 laptop.</p>
     </section>
 
-    <section id="install" class="split">
+    <section id="install" class="gold" data-rail>
       <h2>Install it</h2>
-      <div>
+      <div class="split">
         <ol>
-          <li><p>Download the installer. It is about 195 KB.</p><a class="button" href="LetThereBeLight-Setup.exe" download>Download for Windows</a></li>
-          <li><p>Open it. If you see "Windows protected your PC", choose More info, then Run anyway. Windows shows this because the installer is not code signed. If Smart App Control is on, Windows blocks the installer and does not offer Run anyway.</p></li>
-          <li><p>Press Install. It installs for your user only and does not ask for an admin password.</p></li>
-          <li><p>Click the sun next to your clock. If it is not there, look behind the small arrow beside the clock.</p></li>
+          <li><p>Download the installer and open it.</p></li>
+          <li><p>If Windows shows "Windows protected your PC", choose More info, then Run anyway. You see this because the installer is not code signed.</p></li>
+          <li><p>Press Install, then click the sun next to your clock.</p></li>
         </ol>
-        <p class="aside">To remove it, open Windows Settings, go to Apps, and uninstall Let There Be Light.</p>
+        <div class="get">
+          <a class="button" href="LetThereBeLight-Setup.exe" download>Download for Windows</a>
+          <a class="more" href="/install">Read the full install guide</a>
+        </div>
       </div>
     </section>
 
-    <section class="split">
+    <section id="need" class="coral" data-rail>
       <h2>What you need</h2>
-      <div>
-        <dl>
-          <div><dt>Windows</dt><dd>Windows 11, which it was built on. Windows 10 version 1903 or later should work, but we have not tested it.</dd></div>
-          <div><dt>Laptop screens</dt><dd>The built-in panel works.</dd></div>
-          <div><dt>External monitors</dt><dd>The monitor has to support DDC/CI. That is a setting in the monitor's own menu, and it is usually on already. If a slider does nothing, check there first.</dd></div>
-        </dl>
-      </div>
+      <dl class="needs">
+        <div><dt>Windows 11</dt><dd>Windows 10 version 1903 or later should work, but we have not tested it.</dd></div>
+        <div><dt>Any laptop screen</dt><dd>The built-in panel works without setup.</dd></div>
+        <div><dt>A monitor with DDC/CI</dt><dd>It is a setting in the monitor's own menu, and it is usually on. If a monitor is not in the panel, check there first.</dd></div>
+      </dl>
+    </section>
+
+    <div class="dusk" data-rail aria-hidden="true">
+      <div class="night"></div>
+      <div class="sun"></div>
+      <div class="ridge"></div>
+    </div>
+
+    <section id="next" class="late" data-rail>
+      <h2>Mac and Linux are planned</h2>
+      <p class="intro">Today the app runs on Windows only. Versions for Mac and Linux are planned, and there is no date yet. <a href="https://github.com/A-Shalchian/let-there-be-light/releases">Watch the releases on GitHub</a> to hear when one is out.</p>
+      <ul class="systems">
+        <li class="up"><span class="disc" aria-hidden="true"></span><strong>Windows</strong><span>Ready now</span></li>
+        <li><span class="disc" aria-hidden="true"></span><strong>Mac</strong><span>Planned</span></li>
+        <li><span class="disc" aria-hidden="true"></span><strong>Linux</strong><span>Planned</span></li>
+      </ul>
     </section>
   </main>
 
-  <footer><a href="https://github.com/A-Shalchian/let-there-be-light">Let There Be Light on GitHub</a></footer>
+  <footer class="foot" data-rail><p>Made by <a href="https://itsarash.dev">Arash Shalchian</a></p><nav aria-label="Footer"><a href="/install">Install</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://github.com/A-Shalchian/let-there-be-light">GitHub</a></nav></footer>
+
 </body>
 </html>

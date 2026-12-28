@@ -99,8 +99,8 @@ namespace LetThereBeLight
                 themes.Controls.Add(card);
             }
 
-            Row("Look", "Auto follows the Windows light or dark setting.", 404, 440);
-            var looks = Group(494, 406, 240, 34);
+            Row("Look", "Auto follows the Windows light or dark setting.", 398, 440);
+            var looks = Group(494, 400, 240, 34);
             string[] names = { "Auto", "Light", "Dark" };
             for (int i = 0; i < 3; i++)
             {
@@ -110,8 +110,11 @@ namespace LetThereBeLight
                 looks.Controls.Add(pick);
             }
 
-            Heading("Tray icon", 460);
-            var icons = Group(Left0 - 4, 490, 712, 44);
+            Row("Tray icon", Pin.Able ? "Keep the icon next to the clock." : "In Windows 10, drag the icon out from behind the arrow.", 448);
+            var pin = new Switch { AccessibleName = "Keep the icon next to the clock", Bounds = R(690, 454, 44, 24), Checked = Pin.State(Application.ExecutablePath) == 1, Visible = Pin.Able };
+            pin.CheckedChanged += (o, e) => Pin.WhenReady(Application.ExecutablePath, pin.Checked);
+            into.Controls.Add(pin);
+            var icons = Group(Left0 - 4, 500, 712, 44);
             for (int i = 0; i < Logos.All.Length; i++)
             {
                 var logo = Logos.All[i];

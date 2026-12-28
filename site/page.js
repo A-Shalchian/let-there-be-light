@@ -1,12 +1,19 @@
-const root = document.documentElement;
-const light = document.querySelector('#light');
+const day = document.querySelector('.day');
+const hero = document.querySelector('.hero');
 const percent = document.querySelector('.percent');
-const theme = document.querySelector('meta[name="theme-color"]');
+const path = document.querySelector('.path');
+const ball = path.querySelector('.sun');
+const dusk = document.querySelector('.dusk');
+const setting = dusk.querySelector('.sun');
+const night = dusk.querySelector('.night');
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+const low = 15;
 
 const ramps = {
   sky: [0x070a20, 0x12133a, 0x1b1b4f, 0x342c70, 0x4a3b8f, 0x4560b5, 0x5a9be6, 0x74b4f0, 0x8ccbfa],
   horizon: [0x141a45, 0x5a2f72, 0xf0785a, 0xffc98a, 0xe6f5ff],
-  ground: [0x090d24, 0x171533, 0x241c41, 0x2a3b4b, 0x2f5753, 0x386a5a, 0x8fc28a, 0xaed5a5, 0xcbe7be],
+  ground: [0x090d24, 0x171533, 0x241c41, 0x2a3b4b, 0x2f5753, 0x386a5a, 0x8fc28a, 0xaed5a5, 0xcfe8bd],
   hill: [0x10163a, 0x44305f, 0x4f7f7a, 0x5fa36e, 0x8ac592],
   sun: [0xff8b5e, 0xffa765, 0xffc36b, 0xffdfa8, 0xfffbe6],
   halo: [0xff7a4a, 0xff954f, 0xffb060, 0xffd292, 0xfff3c4],
@@ -26,11 +33,28 @@ function luminance(rgb) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-const ink = (rgb) => (luminance(rgb) < 0.181 ? '#fff' : '#02030f');
+const ink = (rgb) => (luminance(rgb) < 0.181 ? '#ffffff' : '#02030f');
+
+let box = {};
+
+function measure() {
+  const wide = innerWidth >= 900;
+  const spare = day.offsetHeight - hero.offsetHeight;
+  box = {
+    width: path.clientWidth,
+    height: path.clientHeight,
+    size: ball.offsetWidth,
+    lift: wide ? hero.clientHeight * 0.34 : -40,
+    run: spare > 10 ? spare : hero.offsetHeight * 0.6,
+    duskTop: dusk.offsetTop,
+    dusk: dusk.offsetHeight,
+  };
+}
 
 function paint(value) {
   const t = value / 100;
-  const set = (name, v) => root.style.setProperty(name, v);
+  const p = clamp((value - low) / (100 - low));
+  const set = (name, v) => hero.style.setProperty(name, v);
   const sky = mix(ramps.sky, t);
   const ground = mix(ramps.ground, t);
   set('--sky', `rgb(${sky})`);
@@ -42,67 +66,89 @@ function paint(value) {
   set('--sky-ink', ink(sky));
   set('--ground-ink', ink(ground));
   set('--stars', Math.max(0, 0.8 - t * 2.2));
-  set('--v', value);
-  set('--rise', Math.sin((t * Math.PI) / 2));
-  theme.content = `rgb(${sky})`;
+  set('--v', Math.round(value));
+  const floor = box.height - box.size * 1.1 - (value < low ? (1 - value / low) * -box.size : 0);
+  const top = floor - Math.sin((p * Math.PI) / 2) * (floor + box.lift);
+  ball.style.transform = `translate3d(${p * (box.width - box.size)}px, ${top}px, 0)`;
   percent.textContent = `${Math.round(value)}%`;
-  light.setAttribute('aria-valuetext', `${Math.round(value)} percent`);
 }
 
-const still = matchMedia('(prefers-reduced-motion: reduce)');
-const start = 42;
-let sunrise = 0;
+let shown = 0;
+let goal = low;
+let place = 0;
+let last = 0;
+let frame = 0;
 
-light.addEventListener('input', () => {
-  cancelAnimationFrame(sunrise);
-  paint(light.valueAsNumber);
-});
-for (const type of ['pointerdown', 'keydown']) {
-  light.addEventListener(type, () => cancelAnimationFrame(sunrise));
+function drawDusk(y) {
+  const p = clamp((y + innerHeight - box.duskTop) / (innerHeight + box.dusk * 0.35));
+  const from = box.dusk * 0.12;
+  setting.style.transform = `translate3d(0, ${from + p * p * (box.dusk - from)}px, 0)`;
+  night.style.opacity = clamp((p - 0.45) * 1.7);
 }
 
-if (still.matches) {
-  light.value = start;
-  paint(start);
-} else {
-  let began;
-  const step = (now) => {
-    began ??= now;
-    const p = Math.min((now - began) / 1800, 1);
-    const value = start * (1 - (1 - p) ** 3);
-    light.value = value;
-    paint(value);
-    if (p < 1) sunrise = requestAnimationFrame(step);
-  };
-  light.value = 0;
-  paint(0);
-  sunrise = requestAnimationFrame(step);
+function tick(now) {
+  const dt = Math.min(50, now - last || 16);
+  last = now;
+  const ease = still.matches ? 1 : 1 - Math.exp(-dt / 80);
+  shown += (goal - shown) * ease;
+  place += (scrollY - place) * ease;
+  if (Math.abs(goal - shown) < 0.05) shown = goal;
+  if (Math.abs(scrollY - place) < 0.4) place = scrollY;
+  paint(shown);
+  drawDusk(place);
+  frame = shown === goal && place === scrollY ? 0 : requestAnimationFrame(tick);
+  if (!frame) last = 0;
 }
+
+function wake() {
+  if (!still.matches) goal = low + clamp(scrollY / box.run) * (100 - low);
+  frame ||= requestAnimationFrame(tick);
+}
+
+measure();
+if (still.matches) goal = shown = 42;
+place = scrollY;
+wake();
+
+addEventListener('scroll', wake, { passive: true });
+new ResizeObserver(() => { measure(); wake(); }).observe(document.body);
+addEventListener('resize', () => { measure(); wake(); });
+
+const systems = document.querySelector('.systems');
+new IntersectionObserver(([entry], observer) => {
+  if (!entry.isIntersecting) return;
+  systems.classList.add('seen');
+  observer.disconnect();
+}, { threshold: 0.6 }).observe(systems);
 
 const shot = document.querySelector('#shot');
-const switcher = document.querySelector('.switcher form');
+const switcher = document.querySelector('.switcher');
 const themes = [...switcher.elements.theme];
-const file = (theme, look) => `media/${theme.toLowerCase()}-${look}.webp`;
+const file = (name, look) => `media/${name.toLowerCase()}-${look}.webp`;
+let turn = 0;
 
-function show() {
+async function show() {
   const look = switcher.elements.look.value;
-  const theme = themes.find((t) => t.checked);
-  shot.alt = `${theme.value} theme, ${look}: ${theme.dataset.alt}`;
-  shot.src = file(theme.value, look);
+  const pick = themes.find((t) => t.checked);
+  const mine = ++turn;
+  const next = new Image();
+  next.src = file(pick.value, look);
+  await next.decode().catch(() => {});
+  if (mine !== turn) return;
+  if (!still.matches) await shot.animate({ opacity: 0, transform: 'scale(0.97)' }, { duration: 110, easing: 'ease-in' }).finished;
+  if (mine !== turn) return;
+  shot.alt = `${pick.value} theme, ${look}: ${pick.dataset.alt}`;
+  shot.src = next.src;
+  shot.width = next.naturalWidth / 2;
+  shot.height = next.naturalHeight / 2;
+  shot.style.setProperty('--w', next.naturalWidth / 2);
+  if (!still.matches) shot.animate({ opacity: [0, 1], transform: ['scale(0.97)', 'none'] }, { duration: 240, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
 }
-
-shot.addEventListener('load', () => {
-  const width = shot.naturalWidth / 2;
-  shot.width = width;
-  shot.height = shot.naturalHeight / 2;
-  shot.style.setProperty('--w', width);
-});
 switcher.addEventListener('change', show);
 
 new IntersectionObserver((entries, observer) => {
   if (!entries.some((e) => e.isIntersecting)) return;
   observer.disconnect();
-  show();
   for (const t of themes) for (const look of ['dark', 'light']) new Image().src = file(t.value, look);
 }).observe(switcher);
 
@@ -118,10 +164,7 @@ play.addEventListener('click', () => {
   if (wanted) demo.play();
   else demo.pause();
 });
-still.addEventListener('change', () => {
-  wanted = !still.matches;
-  if (still.matches) demo.pause();
-});
+still.addEventListener('change', () => location.reload());
 
 new IntersectionObserver(([entry]) => {
   if (!entry.isIntersecting) demo.pause();

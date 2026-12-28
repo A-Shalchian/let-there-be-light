@@ -1773,6 +1773,7 @@ namespace LetThereBeLight
                     for (var at = window.GetNextControl(window, true); at != null; at = window.GetNextControl(at, true)) reached.Add(at);
                     yes("tab reaches everything on " + SettingsWindow.Tabs[page], wanted.Count > 3 && wanted.All(reached.Contains));
                     yes("everything has a name on " + SettingsWindow.Tabs[page], wanted.All(c => !string.IsNullOrEmpty(c.AccessibilityObject.Name)));
+                    if (page == 0) yes("the clock switch is there when windows has the setting", wanted.Any(c => c is Switch && c.AccessibilityObject.Name == "Keep the icon next to the clock") == Pin.Able);
                 }
                 window.Open(SettingsWindow.BrightnessPage);
                 var field = All(window).OfType<KeyField>().First();

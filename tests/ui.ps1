@@ -52,15 +52,23 @@ function Update-Scale([double]$width) { [void][W]::GetWindowRect($h, [ref]$scrip
 function Send-At([uint32]$m, [int]$w, [double]$x, [double]$y) { [W]::Send($h, $m, $w, ($x + 26) * $state.s, ($y + 26) * $state.s) }
 function Open-Tab([int]$tab) { [W]::Press($settings, (84 + $tab * 112) * $state.s, 33 * $state.s); Start-Sleep -Milliseconds 300 }
 function Step-Limit([double]$x, [int]$times) { for ($i = 0; $i -lt $times; $i++) { [W]::Click($settings, $x * $state.s, 138 * $state.s) }; Start-Sleep -Milliseconds 900 }
+function Get-Pin([switch]$raw) {
+    if (-not (Test-Path $pins)) { return }
+    $key = Get-ChildItem $pins | Where-Object { $_.GetValue('ExecutablePath') -eq $full } | Select-Object -First 1
+    if ($raw) { return $key }
+    if ($key) { $key.GetValue('IsPromoted') }
+}
 function Switch-First { [W]::Press($settings, 712 * $state.s, 138 * $state.s); Start-Sleep -Milliseconds 400 }
 function Send-Shortcut([byte]$key) { [W]::Keys([byte[]](0x11, 0x12, 0x10, $key)); Start-Sleep -Milliseconds 1500 }
 
 if (Get-Process LetThereBeLight -ErrorAction SilentlyContinue) { throw 'Quit the app first.' }
+$pins = 'HKCU:\Control Panel\NotifyIconSettings'
+$full = (Resolve-Path $Exe).Path
 $folder = Join-Path $env:APPDATA 'LetThereBeLight'
 $ini = Join-Path $folder 'settings.ini'
 $copy = Join-Path $Out 'settings-before.ini'
 if (Test-Path $copy) { throw "An earlier run did not put the settings back. They are in $copy. Copy them to $ini, or delete that file, then run this again." }
-$before = @{ Externals = [W]::Externals($null); Laptop = & $panel; Settings = $null }
+$before = @{ Externals = [W]::Externals($null); Laptop = & $panel; Settings = $null; Pin = Get-Pin }
 if ($env:RESTORE_EXTERNAL) { $before.Externals = @($before.Externals | ForEach-Object { [int]$env:RESTORE_EXTERNAL }) }
 if (Test-Path $ini) { $before.Settings = [IO.File]::ReadAllBytes($ini); [IO.File]::WriteAllBytes($copy, $before.Settings) }
 $brighter = 0x84; $dimmer = 0x83
@@ -107,6 +115,16 @@ try {
     foreach ($tab in 0, 1, 2) { Open-Tab $tab; Save-Window $settings "$Out\settings-$tab.png" }
     "settings window $($r.Rt - $r.L)x$($r.B - $r.T) at $($r.L),$($r.T)"
 
+    if (Test-Path $pins) {
+        Open-Tab 0
+        $was = [int](Get-Pin)
+        foreach ($want in (1 - $was), $was) {
+            [W]::Press($settings, 712 * $state.s, 526 * $state.s); Start-Sleep -Milliseconds 700
+            Test-Value 'pin switch' $([int](Get-Pin)) $want
+        }
+        Open-Tab 2
+    }
+
     Step-Limit 440 4
     Test-Value 'lowest level 20 moves the monitor at once' $([W]::External()) 60; Test-Value 'limits leave the laptop alone' $(& $panel) 50
     Step-Limit 498 2
@@ -148,6 +166,10 @@ finally {
         { if ($null -ne $before.Settings) { [IO.File]::WriteAllBytes($ini, $before.Settings) } elseif (Test-Path $ini) { Remove-Item $ini }
           if (Test-Path $copy) { Remove-Item $copy }
           'settings restored' },
+        { $key = Get-Pin -raw
+          if ($key -and $null -ne $before.Pin) { Set-ItemProperty $key.PSPath IsPromoted ([int]$before.Pin) -Type DWord }
+          elseif ($key -and $null -ne $key.GetValue('IsPromoted')) { Remove-ItemProperty $key.PSPath IsPromoted }
+          "pin restored: $(Get-Pin)" },
         { Set-Panel $before.Laptop; Start-Sleep -Milliseconds 300; "laptop restored: $(& $panel)" },
         { "monitors restored: $([W]::Externals($before.Externals) -join ', ')" }
     )
