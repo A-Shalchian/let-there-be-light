@@ -44,7 +44,7 @@ function measure() {
     width: path.clientWidth,
     height: path.clientHeight,
     size: ball.offsetWidth,
-    lift: wide ? hero.clientHeight * 0.34 : 0,
+    lift: wide ? hero.clientHeight * 0.34 : -40,
     run: spare > 10 ? spare : hero.offsetHeight * 0.6,
     duskTop: dusk.offsetTop,
     dusk: dusk.offsetHeight,
