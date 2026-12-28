@@ -23,6 +23,9 @@ public static class W {
   [DllImport("dxva2.dll")] static extern bool SetVCPFeature(IntPtr h, byte c, uint v);
   [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitors(uint n, PM[] a);
   public static IntPtr Find(int pid, string title) { IntPtr f = IntPtr.Zero; EnumWindows(delegate(IntPtr h, IntPtr l) { uint p; GetWindowThreadProcessId(h, out p); var s = new StringBuilder(99); GetWindowText(h, s, 99); if (p == pid && s.ToString() == title) f = h; return true; }, IntPtr.Zero); return f; }
+  [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
+  [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPoint(IntPtr h, PT p);
+  public static IntPtr Child(IntPtr h, int x, int y) { return ChildWindowFromPoint(h, new PT { X = x, Y = y }); }
   public static int External() { return External(-1); }
   public static int External(int set) { int v = -1; EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, delegate(IntPtr h, IntPtr dc, ref R r, IntPtr l) { var a = new PM[1]; uint c, m; if (GetPhysicalMonitorsFromHMONITOR(h, 1, a)) { if (set >= 0) { SetVCPFeature(a[0].h, 0x10, (uint)set); System.Threading.Thread.Sleep(200); } if (GetVCPFeatureAndVCPFeatureReply(a[0].h, 0x10, IntPtr.Zero, out c, out m)) v = (int)c; DestroyPhysicalMonitors(1, a); } return true; }, IntPtr.Zero); return v; }
   public static void Send(IntPtr h, uint m, int w, double x, double y) { SendMessage(h, m, (IntPtr)w, (IntPtr)(((int)y << 16) | ((int)x & 0xFFFF))); }
@@ -78,6 +81,14 @@ try {
     $g = [Drawing.Graphics]::FromImage($shot); $dc = $g.GetHdc(); [void][W]::PrintWindow($settings, $dc, 2); $g.ReleaseHdc($dc); $g.Dispose()
     $shot.Save("$Out\settings.png"); $shot.Dispose()
     "settings window $($r.Rt - $r.L)x$($r.B - $r.T) at $($r.L),$($r.T)"
+    $full = (Resolve-Path $Exe).Path
+    $pinned = { [int](Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | Get-ItemProperty | Where-Object ExecutablePath -eq $full | Select-Object -First 1).IsPromoted }
+    $switch = [W]::Child($settings, [int](712 * $state.s), [int](674 * $state.s))
+    $was = & $pinned
+    foreach ($want in (1 - $was), $was) {
+        [void][W]::SendMessage($switch, 0xF5, [IntPtr]0, [IntPtr]0); Start-Sleep -Milliseconds 700
+        Test-Value 'pin switch' $(& $pinned) $want
+    }
     [void][W]::SendMessage($settings, 0x10, [IntPtr]0, [IntPtr]0); Start-Sleep -Milliseconds 400
     Test-Value 'still running after settings closed' $(-not $app.HasExited) True
 }
