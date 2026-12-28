@@ -292,6 +292,12 @@ header a[aria-current] { text-decoration-thickness: 3px; }
   .disc::before, fieldset span, .gallery, .switch, .switch .looks, .pair img, .gallery .pair img { transition: none !important; }
 }
 
+@media (scripting: none) {
+  .hint, .switcher fieldset { display: none; }
+  .systems .disc::before { transform: translateY(var(--rest, 46px)); }
+  .systems li:not(.up) .disc::before { --rest: 46px; }
+}
+
 @media (forced-colors: active) {
   fieldset input:checked + span { outline: 2px solid Highlight; }
   .sun, .disc::before { background: Highlight; forced-color-adjust: none; }
