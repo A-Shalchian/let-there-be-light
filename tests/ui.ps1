@@ -32,6 +32,8 @@ public static class W {
 $panel = { (Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightness).CurrentBrightness }
 $before = @{ External = [W]::External(); Laptop = & $panel }
 if ($env:RESTORE_EXTERNAL) { $before.External = [int]$env:RESTORE_EXTERNAL }
+$saved = "$env:APPDATA\LetThereBeLight\settings.ini"
+$keep = if (Test-Path $saved) { [IO.File]::ReadAllText($saved) }
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $app = Start-Process $Exe -PassThru
 do { Start-Sleep -Milliseconds 15; $h = [W]::Find($app.Id, "Let There Be Light") } until (($h -ne 0 -and [W]::IsWindowVisible($h)) -or $watch.ElapsedMilliseconds -gt 8000)
@@ -82,7 +84,8 @@ try {
 finally {
     $app.Refresh(); $cpu = $app.TotalProcessorTime; Start-Sleep 5; $app.Refresh()
     "idle CPU over 5s: $([math]::Round(($app.TotalProcessorTime - $cpu).TotalMilliseconds)) ms, private $([math]::Round($app.PrivateMemorySize64 / 1MB)) MB, working set $([math]::Round($app.WorkingSet64 / 1MB)) MB"
-    if (-not $app.HasExited) { Stop-Process -Id $app.Id }
+    if (-not $app.HasExited) { Stop-Process -Id $app.Id; $app.WaitForExit() }
+    if ($null -ne $keep) { [IO.File]::WriteAllText($saved, $keep) } else { Remove-Item $saved -ErrorAction SilentlyContinue }
     $m = Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods
     [void](Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]0; Brightness = [byte]$before.Laptop })
     Start-Sleep -Milliseconds 300
