@@ -294,6 +294,8 @@ header a[aria-current] { text-decoration-thickness: 3px; }
 
 @media (scripting: none) {
   .hint, .switcher fieldset { display: none; }
+  .day { height: auto; }
+  .path .sun { left: 12%; top: auto; bottom: calc(var(--hills) * 0.5); }
   .systems .disc::before { transform: translateY(var(--rest, 46px)); }
   .systems li:not(.up) .disc::before { --rest: 46px; }
 }
