@@ -415,6 +415,7 @@ namespace LetThereBeLight
             TestAutoAfterWake(yes);
             TestReport(yes);
             TestKeyboard(yes);
+            TestLayout(yes);
             Directory.Delete(Settings.Folder, true);
             const int day = 420, night = 1140;
             check("noon", Auto.Daylight(720, day, night), 1);
@@ -1789,6 +1790,29 @@ namespace LetThereBeLight
                 yes("tab still leaves the box", !press(Keys.Tab) && !press(Keys.Shift | Keys.Tab));
                 window.Close();
             }
+            Settings.Shortcuts = false;
+        }
+
+        // Pictures draw controls in another order than a real window, so they do not show what lies on top.
+        static void TestLayout(Action<string, bool> yes)
+        {
+            Settings.Shortcuts = true;
+            foreach (float scale in new[] { 1f, 1.5f })
+                using (var engine = Fake(Screen("a", "DELL", true, 40), Screen("b", "LG", false), Screen("c", "TV", true, 10), Screen("d", "BENQ", true, 10), Screen("e", "ACER", true, 10), Screen("p", "Laptop", true, 50, true)))
+                using (var hotkeys = new Hotkeys())
+                using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 4000, 4000), scale))
+                {
+                    window.Show();
+                    for (int page = 0; page < SettingsWindow.Tabs.Length; page++)
+                    {
+                        window.Open(page);
+                        var seen = All(window).Where(c => c.Visible).ToList();
+                        var over = (from a in seen from b in seen where a.Parent == b.Parent && seen.IndexOf(a) < seen.IndexOf(b) && a.Bounds.IntersectsWith(b.Bounds) select a.GetType().Name + " \"" + a.Text + "\" " + a.Bounds + " and " + b.GetType().Name + " \"" + b.Text + "\" " + b.Bounds).ToList();
+                        foreach (string pair in over) Console.WriteLine("overlap: " + pair);
+                        yes("nothing overlaps on " + SettingsWindow.Tabs[page] + " at " + scale * 100, seen.Count > 10 && over.Count == 0);
+                    }
+                    window.Close();
+                }
             Settings.Shortcuts = false;
         }
 

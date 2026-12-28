@@ -164,7 +164,7 @@ namespace LetThereBeLight
 
         void BuildScreens()
         {
-            Row("Your screens", "Rename, limit or hide a screen.", 8);
+            Row("Your screens", "Rename, limit or hide a screen.", 8, 290);
             into.Controls.Add(new Words { Text = "Lowest", Px = P(12), Bounds = R(Left0 + 304, 38, 100, 18) });
             into.Controls.Add(new Words { Text = "Highest", Px = P(12), Bounds = R(Left0 + 454, 38, 100, 18) });
             into.Controls.Add(new Words { Text = "Show", Px = P(12), Bounds = R(694, 38, 40, 18) });
@@ -267,7 +267,7 @@ namespace LetThereBeLight
         void Row(string text, string note, float y, float room = 640)
         {
             Heading(text, y);
-            if (note != null) into.Controls.Add(new Words { Text = note, Px = P(12), Bounds = R(Left0, y + 23, room, 18) });
+            if (note != null) into.Controls.Add(new Words { Text = note, Px = P(12), Bounds = R(Left0, y + 24, room, 18) });
         }
 
         void Time(string label, float x, float y, int minutes, Action<int> set)
