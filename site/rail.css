@@ -11,7 +11,7 @@ html.railed::-webkit-scrollbar { display: none; }
 .knob:hover svg, .knob:active svg { transform: scale(1.25); }
 .screen { color: #fff; }
 
-@media (min-width: 900px) {
+@media (min-width: 900px) and (pointer: fine) {
   .rail { width: 40px; pointer-events: auto; cursor: pointer; }
 }
 
