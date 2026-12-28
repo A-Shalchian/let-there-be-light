@@ -218,6 +218,44 @@ ol li::before { content: counter(step); position: absolute; left: 0; top: 0; fon
 
 header a[aria-current] { text-decoration-thickness: 3px; }
 
+@property --page { syntax: "<color>"; inherits: true; initial-value: #0d1232; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #fff; }
+
+.gallery {
+  --page: #cbe7fb;
+  --ink: #0b1a3a;
+  background: var(--page);
+  color: var(--ink);
+  transition: --page 0.5s, --ink 0.5s;
+}
+.gallery:has([value="dark"]:checked) { --page: #0d1232; --ink: #fff; }
+.gallery .title { padding: clamp(8px, 3vw, 40px) var(--edge) 20px; }
+.gallery h1 { font-size: clamp(2.6rem, 11vw, 5.5rem); white-space: normal; }
+.gallery .lead { max-width: 32em; margin-top: 16px; }
+.switch { position: sticky; top: 0; z-index: 5; padding: 10px var(--edge); background: var(--page); }
+.switch .looks { max-width: 360px; background: color-mix(in srgb, var(--ink) 16%, var(--page)); }
+.switch .looks span { transition: none; }
+.switch .looks input:checked + span { background: var(--gold); color: var(--plum); }
+.switch .looks input:focus-visible + span { outline-color: var(--ink); }
+.all { display: grid; gap: 56px; padding: 28px var(--edge) 72px; }
+.all h2 { font-size: 2rem; }
+.all p { max-width: 24em; margin-top: 6px; }
+.pair { display: grid; justify-items: center; align-items: end; }
+.pair img { grid-area: 1 / 1; max-width: 100%; height: auto; transition: opacity 0.5s; }
+.gallery:has([value="dark"]:checked) .pair img + img, .gallery:has([value="light"]:checked) .pair img:first-child { opacity: 0; visibility: hidden; transition: opacity 0.5s, visibility 0.5s; }
+.change { margin: -2px 0 0; padding-bottom: clamp(56px, 8vw, 110px); }
+.change::before { display: none; }
+
+@media (min-width: 700px) {
+  .all { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; }
+  .all li { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+  .all li > div:last-child { padding-bottom: 48px; }
+}
+
+@media (min-width: 1100px) {
+  .all { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 @media (min-width: 900px) {
   :root { --edge-end: var(--edge); }
   .day { height: 200svh; }
@@ -261,7 +299,7 @@ header a[aria-current] { text-decoration-thickness: 3px; }
   html { scroll-behavior: auto; }
   .day { height: 100svh; min-height: 560px; }
   .hint { display: none; }
-  .disc::before, .knob svg, .rail, fieldset span { transition: none; }
+  .disc::before, .knob svg, .rail, fieldset span, .gallery, .switch, .switch .looks, .pair img, .gallery .pair img { transition: none !important; }
 }
 
 @media (forced-colors: active) {
