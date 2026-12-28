@@ -34,6 +34,8 @@ namespace LetThereBeLight
                 if (!first) { AllowSetForegroundWindow(-1); show.Set(); return 0; }
                 using (var tray = new Tray(!args.Contains("--tray")))
                 {
+                    if (args.Contains("--pin")) Pin.WhenReady(Application.ExecutablePath, true);
+                    else if (args.Contains("--unpin")) Pin.WhenReady(Application.ExecutablePath, false);
                     ThreadPool.RegisterWaitForSingleObject(show, (s, t) => tray.Open(), null, -1, false);
                     ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => tray.Quit(), null, -1, true);
                     Application.Run();
@@ -120,6 +122,11 @@ namespace LetThereBeLight
         {
             menu.Items.Clear();
             menu.Items.Add("Settings", null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(); });
+            if (Pin.Able)
+            {
+                bool pinned = Pin.State(Application.ExecutablePath) == 1;
+                menu.Items.Add(new ToolStripMenuItem("Keep next to the clock", null, (s, e) => Pin.WhenReady(Application.ExecutablePath, !pinned)) { Checked = pinned });
+            }
             menu.Items.Add("Find screens again", null, (s, e) => engine.Search());
             foreach (var d in engine.Snapshot().Where(d => !d.Ok))
                 menu.Items.Add(new ToolStripMenuItem(d.Name + " ignores brightness commands. Turn on DDC/CI in its own menu.") { Enabled = false });
@@ -245,6 +252,7 @@ namespace LetThereBeLight
             if (!silent && MessageBox.Show("Remove Let There Be Light from this computer?", "Let There Be Light", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
             string exe = Application.ExecutablePath, folder = Path.GetDirectoryName(exe);
             Running.Stop();
+            Pin.Forget(exe);
             Settings.AtLogin = false;
             Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LetThereBeLight", false);
             File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Let There Be Light.lnk"));

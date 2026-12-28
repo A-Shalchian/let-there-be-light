@@ -21,7 +21,7 @@ namespace LetThereBeLight
 
     sealed class SettingsWindow : Form
     {
-        const int Wide = 760, High = 742, Left0 = 28;
+        const int Wide = 760, High = 780, Left0 = 28;
         readonly float s;
         readonly Engine engine;
         readonly List<Stepper> times = new List<Stepper>();
@@ -90,14 +90,19 @@ namespace LetThereBeLight
                 icons.Controls.Add(pick);
             }
 
-            Row("Start with Windows", null, 664);
-            var login = new Switch { AccessibleName = "Start with Windows", Bounds = R(690, 662, 44, 24), Checked = Settings.AtLogin };
+            Row("Keep the icon next to the clock", Pin.Able ? null : "In Windows 10, drag the icon out from behind the arrow.", 664);
+            var pin = new Switch { AccessibleName = "Keep the icon next to the clock", Bounds = R(690, 662, 44, 24), Checked = Pin.State(Application.ExecutablePath) == 1, Visible = Pin.Able };
+            pin.CheckedChanged += (o, e) => Pin.WhenReady(Application.ExecutablePath, pin.Checked);
+            Controls.Add(pin);
+
+            Row("Start with Windows", null, 702);
+            var login = new Switch { AccessibleName = "Start with Windows", Bounds = R(690, 700, 44, 24), Checked = Settings.AtLogin };
             login.CheckedChanged += (o, e) => Settings.AtLogin = login.Checked;
             Controls.Add(login);
 
-            var find = new Push { Text = "Find screens again", Bounds = R(Left0, 698, 158, 32), Px = P(13) };
+            var find = new Push { Text = "Find screens again", Bounds = R(Left0, 736, 158, 32), Px = P(13) };
             find.Click += (o, e) => engine.Search();
-            var quit = new Push { Text = "Quit the app", Bounds = R(616, 698, 118, 32), Px = P(13) };
+            var quit = new Push { Text = "Quit the app", Bounds = R(616, 736, 118, 32), Px = P(13) };
             quit.Click += (o, e) => Application.Exit();
             Controls.Add(find);
             Controls.Add(quit);

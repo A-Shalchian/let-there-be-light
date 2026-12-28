@@ -27,7 +27,7 @@ namespace LetThereBeLight
             if (args.Contains("/S"))
             {
                 Install(!args.Contains("/NOSTARTUP") && StartupChoice());
-                if (!args.Contains("/NOLAUNCH")) Process.Start(Exe, "--tray");
+                if (!args.Contains("/NOLAUNCH")) Process.Start(Exe, Launch(!args.Contains("/NOPIN") && PinChoice()));
                 return 0;
             }
             Application.Run(new Window());
@@ -62,6 +62,9 @@ namespace LetThereBeLight
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LetThereBeLight";
 
+        static bool PinChoice() => Pin.State(Exe) != 0;
+        static string Launch(bool pin) => pin ? "--tray --pin" : "--tray --unpin";
+
         static bool StartupChoice()
         {
             using (var entry = Registry.CurrentUser.OpenSubKey(UninstallKey))
@@ -72,7 +75,7 @@ namespace LetThereBeLight
         sealed class Window : Form
         {
             readonly float s;
-            readonly CheckBox startup;
+            readonly CheckBox startup, pin;
             readonly Button go;
             string line = "A small brightness slider for every screen you have.";
             bool installed;
@@ -88,10 +91,13 @@ namespace LetThereBeLight
                 MaximizeBox = false;
                 StartPosition = FormStartPosition.CenterScreen;
                 DoubleBuffered = true;
-                startup = new CheckBox { Text = "Start with Windows", Checked = StartupChoice(), AutoSize = true, ForeColor = Color.White, BackColor = Color.FromArgb(20, 23, 46), Font = new Font("Segoe UI", 10), Location = new Point(P(28), P(240)) };
+                startup = Box("Start with Windows", StartupChoice(), 250);
+                pin = Box("Keep the sun next to the clock", PinChoice(), 220);
+                pin.Visible = Pin.Able;
                 go = new Button { Text = "Install", FlatStyle = FlatStyle.Flat, BackColor = D.C(0xFFC163), ForeColor = D.C(0x2A1A10), Font = new Font("Segoe UI Semibold", 10), Size = new Size(P(120), P(38)), Location = new Point(P(292), P(230)), Cursor = Cursors.Hand };
                 go.FlatAppearance.BorderSize = 0;
                 go.Click += (o, e) => Go();
+                Controls.Add(pin);
                 Controls.Add(startup);
                 Controls.Add(go);
                 AcceptButton = go;
@@ -100,17 +106,20 @@ namespace LetThereBeLight
 
             int P(float v) => (int)Math.Round(v * s);
 
+            CheckBox Box(string text, bool on, int y) => new CheckBox { Text = text, Checked = on, AutoSize = true, ForeColor = Color.White, BackColor = Color.FromArgb(20, 23, 46), Font = new Font("Segoe UI", 10), Location = new Point(P(28), P(y)) };
+
             void Go()
             {
                 if (installed) { Process.Start(Exe); Close(); return; }
                 try
                 {
                     Install(startup.Checked);
-                    Process.Start(Exe, "--tray");
+                    bool pinned = pin.Checked && Pin.Able;
+                    Process.Start(Exe, Launch(pinned));
                     installed = true;
-                    line = "Installed. Look for the sun next to your clock.";
+                    line = pinned ? "Installed. The sun is next to your clock." : "Installed. The sun is behind the arrow next to your clock.";
                     go.Text = "Open";
-                    startup.Visible = false;
+                    startup.Visible = pin.Visible = false;
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
