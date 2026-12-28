@@ -29,7 +29,7 @@ namespace LetThereBeLight
                 : 1 - (float)Math.Min(1, (sinceDay - length) / Fade);
         }
 
-        static float Now => Daylight(DateTime.Now.TimeOfDay.TotalMinutes, Settings.Day, Settings.Night);
+        internal Func<float> Now = () => Daylight(DateTime.Now.TimeOfDay.TotalMinutes, Settings.Day, Settings.Night);
 
         public static int Blend(int day, int night, float daylight) => (int)Math.Round(night + (day - night) * daylight);
 
@@ -47,7 +47,7 @@ namespace LetThereBeLight
             bool switchedOn = Settings.Auto && wasOn == false;
             wasOn = Settings.Auto;
             if (!Settings.Auto) { Forget(); return; }
-            float daylight = Now;
+            float daylight = Now();
             bool fading = daylight > 0 && daylight < 1;
             if (!fading) held.Clear();
             var screens = engine.Snapshot().Where(d => d.Ok && !Settings.Hidden(d.Id)).ToList();
@@ -60,8 +60,10 @@ namespace LetThereBeLight
                     if (daylight >= 0.5f) { day = d.Value; night = Clamp(Math.Max(10, d.Value * 0.55)); }
                     else { night = d.Value; day = Clamp(Math.Max(d.Value + 20, d.Value * 1.6)); }
                     Settings.SetLevels(d.Id, day, night);
+                    Learn(d.Id, d.Value);
+                    continue;
                 }
-                else if (switchedOn)
+                if (switchedOn)
                 {
                     Teach(ref day, ref night, d.Value, daylight);
                     Settings.SetLevels(d.Id, day, night);
@@ -76,7 +78,7 @@ namespace LetThereBeLight
         public void Learn(string id, int value)
         {
             if (!Settings.Auto || !Settings.Levels(id, out int day, out int night)) return;
-            float daylight = Now;
+            float daylight = Now();
             Teach(ref day, ref night, value, daylight);
             Settings.SetLevels(id, day, night);
             applied[id] = value;

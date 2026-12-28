@@ -413,6 +413,7 @@ namespace LetThereBeLight
             TestPanelWatch(yes);
             TestWake(yes);
             TestAutoAfterWake(yes);
+            TestFirstAuto(yes);
             TestReport(yes);
             TestKeyboard(yes);
             TestLayout(yes);
@@ -1735,6 +1736,39 @@ namespace LetThereBeLight
                     reaches(-1, 300);
                     yes("auto still leaves the monitor's own buttons alone" + (slow ? ", slow screen" : ""), hardware.Level["A"] == 60);
                 }
+            Settings.Auto = false;
+        }
+
+        static void TestFirstAuto(Action<string, bool> yes)
+        {
+            int run = 0;
+            foreach (float light in new[] { 0f, 0.05f, 0.4f, 0.5f, 0.6f, 0.95f, 1f })
+                foreach (int level in new[] { 0, 5, 50, 95, 100 })
+                {
+                    string id = "first" + run++, when = level + " at daylight " + light;
+                    using (var engine = Fake(Screen(id, "DELL", true, level)))
+                    using (var auto = new Auto(engine) { Now = () => light })
+                    {
+                        Func<int> now = () => engine.Snapshot()[0].Value;
+                        Settings.Auto = false;
+                        auto.Tick();
+                        Settings.Auto = true;
+                        auto.Tick();
+                        yes("turning on auto the first time leaves the screen alone, " + when, now() == level);
+                        auto.Tick();
+                        yes("it stays there, " + when, now() == level);
+                        Settings.Levels(id, out int day, out int night);
+                        int start = Auto.Blend(day, night, light);
+                        yes("the levels fit unless one is at its end, " + when, start == level || day == 0 || day == 100 || night == 0 || night == 100);
+                    }
+                }
+            using (var engine = Fake(Screen("saved", "DELL", true, 50)))
+            using (var auto = new Auto(engine) { Now = () => 0.5f })
+            {
+                Settings.SetLevels("saved", 80, 40);
+                auto.Tick();
+                yes("a screen with saved levels still gets its level", engine.Snapshot()[0].Value == 60);
+            }
             Settings.Auto = false;
         }
 
