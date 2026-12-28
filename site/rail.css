@@ -4,7 +4,7 @@ html.railed::-webkit-scrollbar { display: none; }
 
 .rail { position: fixed; z-index: 20; right: 0; top: 84px; bottom: 20px; width: 30px; pointer-events: none; transition: color 0.25s; }
 .rail::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; border-radius: 2px; background: currentColor; opacity: 0.28; }
-.knob { position: absolute; left: 50%; top: 0; width: 44px; height: 44px; margin-left: -24px; display: grid; place-items: center; pointer-events: auto; cursor: grab; touch-action: none; will-change: transform; }
+.knob { position: absolute; left: 50%; top: 0; width: 44px; height: 44px; margin-left: -22px; display: grid; place-items: center; pointer-events: auto; cursor: grab; touch-action: none; will-change: transform; }
 .knob:active { cursor: grabbing; }
 .knob svg { width: 26px; height: 26px; fill: currentColor; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; overflow: visible; transition: transform 0.2s; }
 .knob circle { stroke: none; }
