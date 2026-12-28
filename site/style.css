@@ -10,9 +10,7 @@
 
 * { box-sizing: border-box; margin: 0; }
 
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scrollbar-color: var(--gold) var(--night); }
-html.railed { scrollbar-width: none; }
-html.railed::-webkit-scrollbar { display: none; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 
 body { background: var(--night); color: #fff; font: 1.125rem/1.5 var(--text); }
 
@@ -208,13 +206,6 @@ ol li::before { content: counter(step); position: absolute; left: 0; top: 0; fon
 .foot nav { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .foot a { display: inline-block; padding-block: 10px; }
 
-.rail { --ink: #fff; position: fixed; z-index: 20; right: 0; top: 84px; bottom: 20px; width: 30px; color: var(--ink); pointer-events: none; transition: color 0.25s; }
-.rail::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; border-radius: 2px; background: currentColor; opacity: 0.28; }
-.knob { position: absolute; left: 50%; top: 0; width: 44px; height: 44px; margin-left: -24px; display: grid; place-items: center; pointer-events: auto; cursor: grab; touch-action: none; will-change: transform; }
-.knob:active { cursor: grabbing; }
-.knob svg { width: 26px; height: 26px; fill: currentColor; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; overflow: visible; transition: transform 0.2s; }
-.knob circle { stroke: none; }
-.knob:hover svg, .knob:active svg { transform: scale(1.25); }
 
 header a[aria-current] { text-decoration-thickness: 3px; }
 
@@ -229,15 +220,15 @@ header a[aria-current] { text-decoration-thickness: 3px; }
   transition: --page 0.5s, --ink 0.5s;
 }
 .gallery:has([value="dark"]:checked) { --page: #0d1232; --ink: #fff; }
-.gallery .title { padding: clamp(8px, 3vw, 40px) var(--edge) 20px; }
+.gallery .title { padding: clamp(8px, 3vw, 40px) var(--edge-end) 20px var(--edge); }
 .gallery h1 { font-size: clamp(2.6rem, 11vw, 5.5rem); white-space: normal; }
 .gallery .lead { max-width: 32em; margin-top: 16px; }
-.switch { position: sticky; top: 0; z-index: 5; padding: 10px var(--edge); background: var(--page); }
+.switch { position: sticky; top: 0; z-index: 5; padding: 10px var(--edge-end) 10px var(--edge); background: var(--page); }
 .switch .looks { max-width: 360px; background: color-mix(in srgb, var(--ink) 16%, var(--page)); }
 .switch .looks span { transition: none; }
 .switch .looks input:checked + span { background: var(--gold); color: var(--plum); }
 .switch .looks input:focus-visible + span { outline-color: var(--ink); }
-.all { display: grid; gap: 56px; padding: 28px var(--edge) 72px; }
+.all { display: grid; gap: 56px; padding: 28px var(--edge-end) 72px var(--edge); }
 .all h2 { font-size: 2rem; }
 .all p { max-width: 24em; margin-top: 6px; }
 .pair { display: grid; justify-items: center; align-items: end; }
@@ -263,7 +254,6 @@ header a[aria-current] { text-decoration-thickness: 3px; }
   h1 { font-size: clamp(4.5rem, min(9.5vw, 17svh), 10rem); font-weight: calc(300 + var(--v, 15) * 3); }
   .lead { max-width: min(27em, 40vw); }
   .path { left: 48%; }
-  .rail { width: 40px; pointer-events: auto; cursor: pointer; }
   .switcher { grid-template: auto 1fr / minmax(0, 5fr) minmax(0, 7fr); gap: 20px 64px; margin-top: 36px; }
   .names { grid-template-columns: 1fr 1fr; align-self: end; }
   .names span { min-height: 60px; font-size: 1.45rem; }
@@ -299,7 +289,7 @@ header a[aria-current] { text-decoration-thickness: 3px; }
   html { scroll-behavior: auto; }
   .day { height: 100svh; min-height: 560px; }
   .hint { display: none; }
-  .disc::before, .knob svg, .rail, fieldset span, .gallery, .switch, .switch .looks, .pair img, .gallery .pair img { transition: none !important; }
+  .disc::before, fieldset span, .gallery, .switch, .switch .looks, .pair img, .gallery .pair img { transition: none !important; }
 }
 
 @media (forced-colors: active) {

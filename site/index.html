@@ -24,7 +24,9 @@
   <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="rail.css">
   <script src="page.js" defer></script>
+  <script src="rail.js" defer></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -71,7 +73,7 @@
 
   <main id="main">
     <div class="day">
-      <div class="hero" data-rail="hero">
+      <div class="hero" data-rail>
         <header>
           <a class="name" href="/"><img src="icon-64.png" width="32" height="32" alt="">Let There Be Light</a>
           <nav aria-label="Page">
@@ -104,7 +106,7 @@
       </div>
     </div>
 
-    <section id="themes" class="morning" data-rail="#12240f">
+    <section id="themes" class="morning" data-rail>
       <div class="heading">
         <h2>Pick a look</h2>
         <p class="intro">Six themes, each dark or light. Change it any time in Settings. <a href="/themes">See all six side by side</a></p>
@@ -128,7 +130,7 @@
       </form>
     </section>
 
-    <section id="how" class="noon" data-rail="#0b1a3a">
+    <section id="how" class="noon" data-rail>
       <h2>How it works</h2>
       <div class="works">
         <div class="demo">
@@ -148,7 +150,7 @@
       <p class="aside">It holds about 30 MB of memory, uses no measurable CPU when idle and makes no network requests. We measured this on one Windows 11 laptop.</p>
     </section>
 
-    <section id="install" class="gold" data-rail="#1b1230">
+    <section id="install" class="gold" data-rail>
       <h2>Install it</h2>
       <div class="split">
         <ol>
@@ -163,7 +165,7 @@
       </div>
     </section>
 
-    <section id="need" class="coral" data-rail="#1b1230">
+    <section id="need" class="coral" data-rail>
       <h2>What you need</h2>
       <dl class="needs">
         <div><dt>Windows 11</dt><dd>Windows 10 version 1903 or later should work, but we have not tested it.</dd></div>
@@ -172,13 +174,13 @@
       </dl>
     </section>
 
-    <div class="dusk" data-rail="#ffffff" aria-hidden="true">
+    <div class="dusk" data-rail aria-hidden="true">
       <div class="night"></div>
       <div class="sun"></div>
       <div class="ridge"></div>
     </div>
 
-    <section id="next" class="late" data-rail="#ffffff">
+    <section id="next" class="late" data-rail>
       <h2>Mac and Linux are planned</h2>
       <p class="intro">Today the app runs on Windows only. Versions for Mac and Linux are planned, and there is no date yet. <a href="https://github.com/A-Shalchian/let-there-be-light/releases">Watch the releases on GitHub</a> to hear when one is out.</p>
       <ul class="systems">
@@ -189,8 +191,7 @@
     </section>
   </main>
 
-  <footer class="foot" data-rail="#ffffff"><p>Made by <a href="https://itsarash.dev">Arash Shalchian</a></p><nav aria-label="Footer"><a href="/install">Install</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://github.com/A-Shalchian/let-there-be-light">GitHub</a></nav></footer>
+  <footer class="foot" data-rail><p>Made by <a href="https://itsarash.dev">Arash Shalchian</a></p><nav aria-label="Footer"><a href="/install">Install</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://github.com/A-Shalchian/let-there-be-light">GitHub</a></nav></footer>
 
-  <div class="rail" aria-hidden="true" hidden><div class="knob"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.8"/><line x1="12" y1="3.1" x2="12" y2="1.7" transform="rotate(0 12 12)"/><line x1="12" y1="3.1" x2="12" y2="1.7" transform="rotate(45 12 12)"/><line x1="12" y1="3.1" x2="12" y2="1.7" transform="rotate(90 12 12)"/><line x1="12" y1="3.1" x2="12" y2="1.7" transform="rotate(135 12 12)"/><line x1="12" y1="3.1" x2="12" y2="1.7" transform="rotate(180 12 12)"/><line x1="12" y1="3.1" x2="12" y2="1.7" transform="rotate(225 12 12)"/><line x1="12" y1="3.1" x2="12" y2="1.7" transform="rotate(270 12 12)"/><line x1="12" y1="3.1" x2="12" y2="1.7" transform="rotate(315 12 12)"/></svg></div></div>
 </body>
 </html>

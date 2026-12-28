@@ -5,6 +5,7 @@
   --coral: #f0785a;
   --gold: #ffc36b;
   --edge: max(clamp(20px, 5vw, 72px), 50vw - 660px);
+  --edge-end: max(clamp(34px, 5vw, 72px), 50vw - 660px);
   --display: Bahnschrift, "DIN Alternate", "Roboto", system-ui, sans-serif;
   --text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
 }
@@ -56,7 +57,7 @@ a:hover { text-decoration-thickness: 3px; }
 .name { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 600; line-height: 1.2; text-decoration: none; }
 .name img { flex: none; border-radius: 8px; }
 
-.intro { padding: 24px var(--edge) 64px; background: linear-gradient(var(--sky), var(--page)); }
+.intro { padding: 24px var(--edge-end) 64px var(--edge); background: linear-gradient(var(--sky), var(--page)); }
 
 h1, h2 { font-family: var(--display); font-weight: 400; letter-spacing: -0.015em; text-wrap: balance; }
 h1 { font-size: clamp(2.3rem, 10vw, 5.25rem); line-height: 1; letter-spacing: -0.025em; }
@@ -117,7 +118,7 @@ dl > div + div { margin-top: 20px; }
 .jump { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 28px; }
 .jump a { display: inline-flex; align-items: center; min-height: 44px; }
 
-.guide, .more { padding-inline: var(--edge); }
+.guide, .more { padding-inline: var(--edge) var(--edge-end); }
 .guide > h2 { max-width: 14em; }
 
 .progress {
@@ -128,8 +129,8 @@ dl > div + div { margin-top: 20px; }
   align-items: center;
   gap: 14px;
   min-height: 72px;
-  margin: 12px calc(var(--edge) * -1) 0;
-  padding: 8px var(--edge);
+  margin: 12px calc(var(--edge-end) * -1) 0 calc(var(--edge) * -1);
+  padding: 8px var(--edge-end) 8px var(--edge);
   background: var(--page);
 }
 .progress svg { flex: none; width: 52px; height: 52px; }
@@ -158,11 +159,11 @@ dl > div + div { margin-top: 20px; }
 .tick { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 12px; padding-right: 12px; font-weight: 600; cursor: pointer; }
 .tick input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: #342c70; cursor: pointer; }
 
-figure { min-width: 0; margin: 24px calc(var(--edge) * -1) 0; }
+figure { min-width: 0; margin: 24px calc(var(--edge-end) * -1) 0 calc(var(--edge) * -1); }
 .screen { display: grid; place-items: center; min-height: 220px; padding: 24px 12px; overflow: hidden; background: linear-gradient(160deg, var(--indigo), var(--violet)); }
 .screen svg { display: block; width: 100%; max-width: 440px; height: auto; font-family: "Segoe UI", system-ui, sans-serif; }
 .screen img { display: block; width: 100%; max-width: 340px; height: auto; }
-figcaption { padding: 10px var(--edge) 0; font-size: 1rem; line-height: 1.45; }
+figcaption { padding: 10px var(--edge-end) 0 var(--edge); font-size: 1rem; line-height: 1.45; }
 
 .warning { width: 100%; max-width: 440px; min-height: 290px; display: flex; flex-direction: column; padding: 26px 24px 24px; background: #0063b1; color: #fff; font: 1rem/1.45 "Segoe UI", system-ui, sans-serif; }
 .warning p { margin-top: 14px; }
@@ -203,13 +204,13 @@ code { font-family: Consolas, ui-monospace, Menlo, monospace; font-size: 0.95em;
     radial-gradient(circle at right 58% bottom 38px, #ffffffa0 0.9px, transparent 1.5px),
     linear-gradient(var(--sky), var(--page));
 }
-.doc { padding: 0 var(--edge); }
+.doc { padding: 0 var(--edge-end) 0 var(--edge); }
 .doc section { padding-block: 28px; border-top: 1px solid var(--line); }
 .doc h2 { font-size: 1.75rem; line-height: 1.2; }
 .doc section > div { max-width: 42em; margin-top: 12px; }
 .doc section > div > * + * { margin-top: 14px; }
 
-.lost { padding: 12vh var(--edge) 60px; }
+.lost { padding: 12vh var(--edge-end) 60px var(--edge); }
 .lost svg { display: block; width: 120px; height: 120px; margin-bottom: 28px; }
 .lost .ray { stroke: #fff; opacity: 0.3; }
 .lost .disc { fill: #4b529a; }
@@ -220,7 +221,7 @@ code { font-family: Consolas, ui-monospace, Menlo, monospace; font-size: 0.95em;
 .hills .back { fill: var(--hill); }
 .hills .front { fill: var(--ground); }
 
-.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 40px; margin-top: -1px; padding: 12px var(--edge) 40px; background: var(--ground); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 40px; margin-top: -1px; padding: 12px var(--edge-end) 40px var(--edge); background: var(--ground); }
 .foot p a, .foot nav a { display: inline-flex; align-items: center; min-height: 44px; }
 .foot nav { display: flex; flex-wrap: wrap; gap: 0 28px; }
 

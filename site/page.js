@@ -1,4 +1,3 @@
-const root = document.documentElement;
 const day = document.querySelector('.day');
 const hero = document.querySelector('.hero');
 const percent = document.querySelector('.percent');
@@ -7,13 +6,9 @@ const ball = path.querySelector('.sun');
 const dusk = document.querySelector('.dusk');
 const setting = dusk.querySelector('.sun');
 const night = dusk.querySelector('.night');
-const theme = document.querySelector('meta[name="theme-color"]');
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const low = 15;
-const rail = document.querySelector('.rail');
-const knob = rail.querySelector('.knob');
-const rays = [...rail.querySelectorAll('line')];
 
 const ramps = {
   sky: [0x070a20, 0x12133a, 0x1b1b4f, 0x342c70, 0x4a3b8f, 0x4560b5, 0x5a9be6, 0x74b4f0, 0x8ccbfa],
@@ -41,7 +36,6 @@ function luminance(rgb) {
 const ink = (rgb) => (luminance(rgb) < 0.181 ? '#ffffff' : '#02030f');
 
 let box = {};
-let heroInk = '#ffffff';
 
 function measure() {
   const wide = innerWidth >= 900;
@@ -52,13 +46,8 @@ function measure() {
     size: ball.offsetWidth,
     lift: wide ? hero.clientHeight * 0.34 : 0,
     run: spare > 10 ? spare : hero.offsetHeight * 0.6,
-    page: Math.max(1, root.scrollHeight - innerHeight),
-    rail: rail.clientHeight - knob.offsetHeight,
-    railTop: rail.offsetTop + knob.offsetHeight / 2,
     duskTop: dusk.offsetTop,
     dusk: dusk.offsetHeight,
-    duskBall: setting.offsetWidth,
-    bands: [...document.querySelectorAll('[data-rail]')].map((e) => [e === hero ? 0 : e.getBoundingClientRect().top + scrollY, e.dataset.rail, getComputedStyle(e).backgroundColor]),
   };
 }
 
@@ -68,14 +57,13 @@ function paint(value) {
   const set = (name, v) => hero.style.setProperty(name, v);
   const sky = mix(ramps.sky, t);
   const ground = mix(ramps.ground, t);
-  heroInk = ink(sky);
   set('--sky', `rgb(${sky})`);
   set('--ground', `rgb(${ground})`);
   set('--horizon', `rgb(${mix(ramps.horizon, t)})`);
   set('--hill', `rgb(${mix(ramps.hill, t)})`);
   set('--sun', `rgb(${mix(ramps.sun, t)})`);
   set('--halo', mix(ramps.halo, t).join(' '));
-  set('--sky-ink', heroInk);
+  set('--sky-ink', ink(sky));
   set('--ground-ink', ink(ground));
   set('--stars', Math.max(0, 0.8 - t * 2.2));
   set('--v', Math.round(value));
@@ -90,18 +78,6 @@ let goal = low;
 let place = 0;
 let last = 0;
 let frame = 0;
-
-function drawRail(y) {
-  const p = clamp(y / box.page);
-  const at = p * box.rail;
-  knob.style.transform = `translate3d(0, ${at}px, 0)`;
-  rays.forEach((ray, i) => { ray.style.opacity = 0.3 + 0.7 * clamp(p * 8 - i); });
-  const middle = y + box.railTop + at;
-  const band = box.bands.findLast(([top]) => top <= middle) ?? box.bands[0];
-  const above = box.bands.findLast(([top]) => top <= y + 1) ?? box.bands[0];
-  theme.content = above[1] === 'hero' ? hero.style.getPropertyValue('--sky') : above[2];
-  rail.style.setProperty('--ink', band[1] === 'hero' ? heroInk : band[1]);
-}
 
 function drawDusk(y) {
   const p = clamp((y + innerHeight - box.duskTop) / (innerHeight + box.dusk * 0.35));
@@ -120,7 +96,6 @@ function tick(now) {
   if (Math.abs(scrollY - place) < 0.4) place = scrollY;
   paint(shown);
   drawDusk(place);
-  drawRail(place);
   frame = shown === goal && place === scrollY ? 0 : requestAnimationFrame(tick);
   if (!frame) last = 0;
 }
@@ -130,8 +105,6 @@ function wake() {
   frame ||= requestAnimationFrame(tick);
 }
 
-root.classList.add('railed');
-rail.hidden = false;
 measure();
 if (still.matches) goal = shown = 42;
 place = scrollY;
@@ -140,23 +113,6 @@ wake();
 addEventListener('scroll', wake, { passive: true });
 new ResizeObserver(() => { measure(); wake(); }).observe(document.body);
 addEventListener('resize', () => { measure(); wake(); });
-
-let grip = null;
-rail.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  const at = clamp(scrollY / box.page) * box.rail;
-  const y = e.clientY - rail.getBoundingClientRect().top;
-  grip = knob.contains(e.target) ? y - at : knob.offsetHeight / 2;
-  rail.setPointerCapture(e.pointerId);
-  drag(e);
-});
-function drag(e) {
-  if (grip === null) return;
-  const y = e.clientY - rail.getBoundingClientRect().top - grip;
-  scrollTo({ top: clamp(y / box.rail) * box.page, behavior: 'instant' });
-}
-rail.addEventListener('pointermove', drag);
-for (const type of ['pointerup', 'pointercancel']) rail.addEventListener(type, () => { grip = null; });
 
 const systems = document.querySelector('.systems');
 new IntersectionObserver(([entry], observer) => {
