@@ -74,6 +74,7 @@
     scrollTo({ top: clamp(y / box.rail) * box.page, behavior: 'instant' });
   }
   rail.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
     e.preventDefault();
     const y = e.clientY - rail.getBoundingClientRect().top;
     grip = knob.contains(e.target) ? y - clamp(scrollY / box.page) * box.rail : knob.offsetHeight / 2;
