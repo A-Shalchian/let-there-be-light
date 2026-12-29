@@ -30,3 +30,7 @@ You need Windows 11 and the .NET 9 SDK.
 ```
 
 The installer ends up in `dist`. `tests\ui.ps1` tests the app on your real screens and puts the brightness back afterwards.
+
+## License
+
+The code is free to use, change and share under the [MIT license](LICENSE).
