@@ -22,6 +22,21 @@ A brightness slider for every screen on Windows, behind one sun icon next to the
 
 The installer is about 250 KB. It is not code signed, so Windows may show a warning.
 
+## Commands for scripts
+
+The app takes commands from a script or a shortcut while it is running:
+
+```powershell
+$light = "$env:LOCALAPPDATA\Programs\LetThereBeLight\LetThereBeLight.exe"
+& $light --set 40 | Out-Host
+& $light --set +10 | Out-Host
+& $light --set 40 --screen "DELL" | Out-Host
+& $light --auto on | Out-Host
+& $light --list | Out-Host
+```
+
+`| Out-Host` makes PowerShell wait for the answer. `--screen` takes the name of a screen or a part of it. The exit code, in `$LASTEXITCODE`, is 0 when the command worked, 1 when it did not, and 2 when the command is wrong. If the names of your screens are not in English letters, run `[Console]::OutputEncoding = [Text.Encoding]::UTF8` first. Only your own Windows account on this PC can send commands.
+
 ## Build it
 
 You need Windows 11 and the .NET 9 SDK.

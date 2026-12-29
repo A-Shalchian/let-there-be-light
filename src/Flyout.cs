@@ -25,6 +25,7 @@ namespace LetThereBeLight
 
         public event Action SettingsWanted, HelpWanted;
         public Notice Notice { get; private set; }
+        public bool Scanned => scanned;
         public Rectangle Home => home;
         public float Zoom => scale;
         public int? Level => items.Count == 0 ? (int?)null : items[0].Value;
@@ -231,6 +232,16 @@ namespace LetThereBeLight
             if (!Visible) return;
             for (int i = 0; i < items.Count; i++) if (items[i].Value != before[i]) Say(AccessibleEvents.ValueChange, i);
             frames.Start();
+        }
+
+        public bool Change(string id, int value, bool by)
+        {
+            int index = id == null ? 0 : items.FindIndex(i => i.Id == id);
+            if (index < 0 || index >= items.Count) return false;
+            if (!by) Apply(index, value);
+            else if (id == null) NudgeAll(value);
+            else Apply(index, items[index].Value + value);
+            return true;
         }
 
         public static int Notches(ref int total, int delta)

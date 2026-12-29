@@ -438,6 +438,7 @@ namespace LetThereBeLight
             TestReport(yes);
             TestKeyboard(yes);
             TestPanelKeys(yes);
+            TestCommands(yes);
             TestLayout(yes);
             Directory.Delete(Settings.Folder, true);
             const int day = 420, night = 1140;
@@ -2008,6 +2009,99 @@ namespace LetThereBeLight
                 Settings.Auto = false;
                 yes("escape closes", press(Keys.Escape) && !flyout.Visible);
             }
+        }
+
+        static void TestCommands(Action<string, bool> yes)
+        {
+            Func<string, string> wrong = line => { Command.Read(line.Split(' '), out string why); return why; };
+            foreach (string good in new[] { "--set 0", "--set 100", "--set 40%", "--set +10", "--set -10", "--set 40 --screen DELL", "--screen DELL --set 40", "--auto on", "--auto off", "--list", "--help", "--SET 40" })
+                yes("understands " + good, wrong(good) == null);
+            foreach (string bad in new[] { "--set", "--set 101", "--set -101", "--set bright", "--set 1.5", "--set 99999999999", "--auto", "--auto maybe", "--screen DELL", "--set 40 --screen", "--set 40 --list", "--sett 40", "40", "--tray --set" })
+                yes("refuses " + bad, !string.IsNullOrEmpty(wrong(bad)));
+            yes("a step is not a level", Command.Read(new[] { "--set", "-10" }, out _).By && !Command.Read(new[] { "--set", "10" }, out _).By);
+            yes("the ways the app starts itself are not commands", !Command.Asked(new string[0]) && !Command.Asked(new[] { "--tray", "--pin" }) && !Command.Asked(new[] { "--uninstall", "/S" }) && Command.Asked(new[] { "--list" }));
+
+            Settings.Auto = false;
+            using (var engine = Fake(Screen("a", "DELL U2720Q", true, 40), Screen("b", "LG", false), Screen("c", "DELL P24", true, 20), Screen("p", "Laptop", true, 60, true)))
+            using (var auto = new Auto(engine))
+            using (var flyout = new Flyout(engine, auto))
+            {
+                Func<string, string> run = line => Commands.Do(Command.Read(line.Split('|'), out _), engine, flyout);
+                Func<string, int> level = id => engine.Snapshot().Find(d => d.Id == id).Value;
+                yes("a command waits for the first search", run("--list") == null);
+                flyout.Sync(true);
+                yes("list names every screen", run("--list") == "0DELL U2720Q: 40%\r\nLG: does not answer\r\nDELL P24: 20%\r\nLaptop: 60%");
+                yes("set moves every screen", run("--set|70") == "0DELL U2720Q: 70%\r\nDELL P24: 70%\r\nLaptop: 70%" && level("a") == 70 && level("p") == 70);
+                yes("one screen by part of its name", run("--set|30|--screen|laptop") == "0Laptop: 30%" && level("p") == 30 && level("a") == 70);
+                yes("a step keeps the difference", run("--set|+10")[0] == '0' && level("a") == 80 && level("p") == 40);
+                yes("a step for one screen", run("--set|-25|--screen|p24")[0] == '0' && level("c") == 55 && level("a") == 80);
+                yes("a name that fits two screens is refused", run("--set|10|--screen|dell").StartsWith("1More than one") && level("a") == 80);
+                yes("an unknown name is refused", run("--set|10|--screen|BENQ").StartsWith("1No screen is called BENQ") && level("a") == 80);
+                yes("a silent screen is an error", run("--set|10|--screen|LG") == "1LG: does not answer");
+                Settings.Rename("a", "P24");
+                yes("a whole name wins over a part", run("--set|15|--screen|p24") == "0P24: 15%" && level("a") == 15 && level("c") == 55);
+                Settings.Rename("a", "");
+                Settings.Hide("c", true);
+                flyout.Sync();
+                yes("a hidden screen is left alone", run("--set|90")[0] == '0' && level("c") == 55 && run("--set|10|--screen|P24")[0] == '1');
+                Settings.Hide("c", false);
+                yes("auto on and off", run("--auto|on") == "0Auto brightness is on" && Settings.Auto && run("--auto|off") == "0Auto brightness is off" && !Settings.Auto);
+                Fake(engine);
+                flyout.Sync(true);
+                yes("no screens is an error for set", run("--set|10")[0] == '1' && run("--list") == "0No screens found");
+            }
+
+            yes("a plain word or another case still opens the app", !Command.Asked(new[] { "--uninstall", "/s" }) && !Command.Asked(new[] { "--TRAY" }) && !Command.Asked(new[] { "file.txt" }) && Command.Asked(new[] { "--sett", "40" }) && Command.Asked(new[] { "/?" }));
+            var fake = new FakeHardware(new[] { "A", "B" });
+            using (var engine = new Engine(fake))
+            {
+                engine.Start();
+                for (int i = 0; i < 100 && engine.Snapshot().Count(d => d.Ok) < 2; i++) Thread.Sleep(20);
+                var ids = engine.Snapshot().Select(d => d.Id).ToList();
+                var set = new Command();
+                set.Moved.AddRange(ids);
+                foreach (var id in ids) engine.Set(id, 25);
+                yes("the answer waits for the monitors", Commands.Settle(set, engine, "0fine", 3000) == "0fine" && fake.Level["A"] == 25 && fake.Level["B"] == 25);
+                lock (fake.Refusing) fake.Refusing.Add("B");
+                foreach (var id in ids) engine.Set(id, 60);
+                string told = Commands.Settle(set, engine, "0fine", 3000);
+                yes("a monitor that refuses is an error", told[0] == '1' && told.EndsWith(" did not take the new level") && !told.Contains("\n") && fake.Level["A"] == 60);
+                lock (fake.Refusing) fake.Refusing.Clear();
+                foreach (var id in ids) engine.Set(id, 35);
+                yes("and works again once it listens", Commands.Settle(set, engine, "0fine", 3000) == "0fine");
+            }
+
+            string name = "LightDev" + Process.GetCurrentProcess().Id;
+            int calls = 0;
+            using (var server = new CommandServer(name, c => { calls++; return c.Screen == "slow" ? null : "0" + c.Level + c.Screen; }, 400))
+            {
+                yes("a command gets its answer", Commands.Send(name, new[] { "--set", "40", "--screen", "\u0645\u0627\u0646\u06cc\u062a\u0648\u0631" }, 3000) == "040\u0645\u0627\u0646\u06cc\u062a\u0648\u0631");
+                yes("a wrong command never runs", Commands.Send(name, new[] { "--format", "c" }, 3000).StartsWith("2Unknown command") && calls == 1);
+                yes("help over the pipe is safe", Commands.Send(name, new[] { "--help" }, 3000).StartsWith("0LetThereBeLight.exe") && calls == 1);
+                yes("still looking is said", Commands.Send(name, new[] { "--set", "1", "--screen", "slow" }, 3000).StartsWith("1Still looking"));
+                using (var silent = new System.IO.Pipes.NamedPipeClientStream(".", name)) silent.Connect(2000);
+                yes("a caller that hangs up does no harm", Commands.Send(name, new[] { "--set", "2" }, 5000) == "02");
+                using (var silent = new System.IO.Pipes.NamedPipeClientStream(".", name))
+                {
+                    silent.Connect(2000);
+                    var wait = Stopwatch.StartNew();
+                    string late = null;
+                    while (late == null && wait.ElapsedMilliseconds < 6000) late = Commands.Send(name, new[] { "--set", "3" }, 5000);
+                    yes("a caller that says nothing is dropped", late == "03");
+                }
+                using (var loud = new System.IO.Pipes.NamedPipeClientStream(".", name))
+                {
+                    loud.Connect(2000);
+                    var junk = Enumerable.Repeat((byte)65, 40000).ToArray();
+                    try { loud.Write(junk, 0, junk.Length); } catch (IOException) { }
+                }
+                yes("a caller that says too much is dropped", Commands.Send(name, new[] { "--set", "4" }, 5000) == "04");
+                yes("ten callers in a row", Enumerable.Range(0, 10).All(i => Commands.Send(name, new[] { "--set", i.ToString() }, 5000) == "0" + i));
+                var all = Task.WhenAll(Enumerable.Range(0, 5).Select(i => Task.Run(() => Commands.Send(name, new[] { "--set", i.ToString() }, 5000) == "0" + i)));
+                yes("five callers at once", all.Wait(15000) && all.Result.All(x => x));
+            }
+            Thread.Sleep(200);
+            yes("no answer after the app is gone", Commands.Send(name, new[] { "--list" }, 500) == null);
         }
 
         // Pictures draw controls in another order than a real window, so they do not show what lies on top.

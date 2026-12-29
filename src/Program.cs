@@ -23,6 +23,7 @@ namespace LetThereBeLight
         [STAThread]
         static int Main(string[] args)
         {
+            if (Command.Asked(args)) return Commands.Run(args);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Contains("--uninstall")) return Uninstall.Run(args.Contains("/S"));
@@ -59,6 +60,7 @@ namespace LetThereBeLight
         readonly BrightnessKeys keys;
         readonly Wake wake;
         readonly LevelBar levelBar = new LevelBar();
+        readonly CommandServer commands;
         SettingsWindow window;
         readonly MouseProc hookProc;
         IntPtr hook;
@@ -99,6 +101,7 @@ namespace LetThereBeLight
             foreach (string id in Settings.LimitedScreens) engine.Limit(id, Settings.Limits(id), false);
             Remind();
             engine.Start();
+            commands = new CommandServer(Commands.PipeName, Obey);
             if (open) Ui(Toggle);
         }
 
@@ -130,6 +133,30 @@ namespace LetThereBeLight
             flyout.NudgeAll(way * Hotkeys.Step);
             Tip();
             if (!flyout.Visible) levelBar.Show(flyout.Level, Cursor.Position);
+        }
+
+        string Obey(Command command)
+        {
+            const int patience = 3000;
+            string reply = null;
+            int taken = 0;
+            using (var done = new ManualResetEventSlim())
+            {
+                Ui(() =>
+                {
+                    if (Interlocked.Exchange(ref taken, 1) != 0) return;
+                    reply = Commands.Do(command, engine, flyout);
+                    Tip();
+                    window?.ShowScreens();
+                    try { done.Set(); } catch (ObjectDisposedException) { }
+                });
+                if (!done.Wait(patience))
+                {
+                    bool started = Interlocked.Exchange(ref taken, 1) != 0;
+                    if (!started || !done.Wait(patience)) return Command.Failed + "Let There Be Light is busy. Try again in a moment.";
+                }
+            }
+            return Commands.Settle(command, engine, reply, patience);
         }
 
         void Toggle()
@@ -261,6 +288,7 @@ namespace LetThereBeLight
             SystemEvents.UserPreferenceChanged -= OnPreference;
             Settings.Changed -= Restyle;
             Settings.Flush();
+            commands.Dispose();
             hotkeys.Dispose();
             keys.Dispose();
             wake.Dispose();

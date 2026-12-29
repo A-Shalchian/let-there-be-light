@@ -94,6 +94,8 @@ namespace LetThereBeLight
         readonly Dictionary<string, Limits> limits = new Dictionary<string, Limits>();
         readonly HashSet<string> returning = new HashSet<string>();
         HashSet<string> leave = new HashSet<string>();
+        readonly HashSet<string> failed = new HashSet<string>();
+        string writing;
         bool putBack, asleep;
         readonly Hardware hardware;
         internal int[] Retries = { 3000, 10000, 30000 };
@@ -140,6 +142,7 @@ namespace LetThereBeLight
             value = Math.Max(0, Math.Min(100, value));
             lock (gate)
             {
+                failed.Remove(id);
                 var d = displays.Find(x => x.Id == id);
                 if (d == null || !d.Ok) return false;
                 if (d.Value == value)
@@ -155,6 +158,16 @@ namespace LetThereBeLight
             }
             signal.Set();
             return true;
+        }
+
+        public List<string> Unwritten(ICollection<string> ids, int patience)
+        {
+            for (var wait = Stopwatch.StartNew(); ; Thread.Sleep(15))
+                lock (gate)
+                {
+                    bool busy = ids.Any(id => pending.Holds(id) || writing == id);
+                    if (!busy || wait.ElapsedMilliseconds > patience) return ids.Where(id => failed.Contains(id) || pending.Holds(id) || writing == id).ToList();
+                }
         }
 
         public void Limit(string id, Limits to, bool move)
@@ -329,6 +342,7 @@ namespace LetThereBeLight
             {
                 if (!pending.Take(out id, out value)) return false;
                 d = displays.Find(x => x.Id == id);
+                writing = d == null ? null : id;
             }
             if (d == null) return true;
             bool sent = Write(d, value);
@@ -340,6 +354,8 @@ namespace LetThereBeLight
             bool back = false;
             lock (gate)
             {
+                writing = null;
+                if (!sent) failed.Add(id);
                 refused.TryGetValue(id, out int times);
                 if (sent)
                 {
