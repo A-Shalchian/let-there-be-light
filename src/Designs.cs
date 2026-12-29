@@ -18,7 +18,7 @@ namespace LetThereBeLight
 
     sealed class Horizon : Design
     {
-        public Horizon() { Name = "Horizon"; Step = 90; Radius = 18; Face = "Segoe UI Semibold"; Dress(false); }
+        public Horizon() { Name = "Horizon"; Step = 90; Radius = 18; RingRadius = 15; Face = "Segoe UI Semibold"; Dress(false); }
 
         public override void Dress(bool light)
         {
@@ -29,6 +29,7 @@ namespace LetThereBeLight
         }
 
         public override RectangleF Track(RectangleF c) => new RectangleF(c.X + 20, c.Y, c.Width - 86, c.Height);
+        public override RectangleF Ring(RectangleF c) => new RectangleF(c.X - 4, c.Y - 4, c.Width + 8, c.Height - 2);
         public override void Back(Graphics g, RectangleF r) => D.Grad(g, r, 90, Light ? D.C(0xF5F7FD) : D.C(0x161A33), Light ? D.C(0xDFE5F4) : D.C(0x0C0E1E));
 
         public override void Paint(Graphics g, RectangleF c, Item it)
@@ -112,7 +113,7 @@ namespace LetThereBeLight
 
     sealed class Capsule : Design
     {
-        public Capsule() { Name = "Capsule"; Step = 60; Radius = 26; Face = "Segoe UI Semibold"; Dress(false); }
+        public Capsule() { Name = "Capsule"; Step = 60; Radius = 26; RingRadius = 30; Face = "Segoe UI Semibold"; Dress(false); }
 
         public override void Dress(bool light)
         {
@@ -123,6 +124,7 @@ namespace LetThereBeLight
         }
 
         public override RectangleF Track(RectangleF c) => new RectangleF(c.X, c.Y, c.Width, c.Height - 10);
+        public override RectangleF Ring(RectangleF c) => new RectangleF(c.X - 5, c.Y - 5, c.Width + 10, c.Height);
 
         public override void Back(Graphics g, RectangleF r)
         {
@@ -229,7 +231,7 @@ namespace LetThereBeLight
         static readonly string[] Shape = { "0110110", "1211111", "1111111", "0111110", "0011100", "0001000" };
         const int Count = 10;
 
-        public Hearts() { Name = "Hearts"; Step = 58; Radius = 0; Face = "Consolas"; Dress(false); }
+        public Hearts() { Name = "Hearts"; Step = 58; Radius = 0; RingRadius = 0; Face = "Consolas"; Dress(false); }
 
         public override void Dress(bool light)
         {
@@ -240,6 +242,7 @@ namespace LetThereBeLight
         }
 
         public override RectangleF Track(RectangleF c) => new RectangleF(c.X, c.Y + 22, c.Width, 24);
+        public override RectangleF Ring(RectangleF c) => new RectangleF(c.X - 3, c.Y - 4, c.Width + 6, c.Height - 3);
 
         public override void Back(Graphics g, RectangleF r)
         {

@@ -16,9 +16,9 @@ namespace LetThereBeLight
         readonly List<Item> items = new List<Item>();
         int design, wheel;
         Rectangle bar;
-        int hot = -1, active = -1, selected;
+        int hot = -1, active = -1, focus;
         float scale = 1, reveal;
-        bool dragging, scanned, looking, hidden;
+        bool dragging, scanned, looking, hidden, cues;
         List<Display> missing = new List<Display>();
         Rectangle home;
         Canvas canvas;
@@ -66,9 +66,12 @@ namespace LetThereBeLight
         {
             if (found) { scanned = true; looking = false; }
             var shown = items.ToDictionary(i => i.Id, i => i.Shown);
+            var levels = items.Select(i => i.Value).ToList();
+            var told = Notice;
             var all = Screens.InUse(engine);
             var displays = all.Where(d => d.Ok).ToList();
             var size = SizeNow;
+            var before = Stops();
             if (dragging && displays.Count == items.Count(i => i.Kind != Kind.All)) return;
             dragging = false;
             missing = all.Where(d => !d.Ok).ToList();
@@ -78,8 +81,20 @@ namespace LetThereBeLight
             if (displays.Count > 1) items.Add(new Item { Id = "*", Name = "All", Kind = Kind.All, Value = (int)Math.Round(displays.Average(d => d.Value)) });
             foreach (var d in displays) items.Add(new Item { Id = d.Id, Name = Screens.NameOf(d), Kind = d.Internal ? Kind.Laptop : Kind.Monitor, Value = d.Value });
             foreach (var i in items) i.Shown = shown.TryGetValue(i.Id, out float was) ? was : i.Value;
-            selected = Math.Max(0, Math.Min(selected, items.Count - 1));
+            bool same = before.SequenceEqual(Stops());
+            bool first = before[0] != 0 && items.Count > 0 && focus == before[0];
+            if (first || !Stops().Contains(focus)) focus = Stops()[0];
             if (!Visible) return;
+            if (!same)
+            {
+                AccessibilityNotifyClients(AccessibleEvents.Reorder, -1);
+                Say(AccessibleEvents.Focus, focus);
+            }
+            else
+            {
+                for (int i = 0; i < items.Count; i++) if (items[i].Value != levels[i]) Say(AccessibleEvents.ValueChange, i);
+                if (told != null && (told.Text != Notice.Text || told.Title != Notice.Title || told.Busy != Notice.Busy)) SayNotice();
+            }
             if (size != SizeNow) Place();
             Draw();
             frames.Start();
@@ -89,12 +104,15 @@ namespace LetThereBeLight
         {
             Aim(anchor);
             hot = active = -1;
+            focus = Stops()[0];
+            cues = SystemInformation.MenuAccessKeysUnderlined;
             reveal = 0;
             Place();
             Draw();
             Show();
             Activate();
             SetForegroundWindow(Handle);
+            Say(AccessibleEvents.Focus, focus);
             frames.Start();
             engine.RefreshIfStale();
         }
@@ -130,6 +148,13 @@ namespace LetThereBeLight
             Notice = Screens.Missing(missing, true);
             engine.Search();
             Draw();
+            SayNotice();
+        }
+
+        void SayNotice()
+        {
+            Say(AccessibleEvents.NameChange, Painter.Why);
+            Say(AccessibleEvents.StateChange, Painter.Retry);
         }
 
         void Place()
@@ -171,7 +196,7 @@ namespace LetThereBeLight
                 canvas?.Dispose();
                 canvas = new Canvas(size);
             }
-            Painter.Render(canvas.Bitmap, Designs.All[design], items, scale, hot, Settings.Auto, Screens.Empty(scanned, missing, hidden), Notice);
+            Painter.Render(canvas.Bitmap, Designs.All[design], items, scale, hot, Settings.Auto, Screens.Empty(scanned, missing, hidden), Notice, cues ? focus : -1);
             float ease = 1 - (1 - reveal) * (1 - reveal);
             canvas.Show(Handle, new Point(Left, Top + (int)((1 - ease) * 14 * scale)), (byte)(ease * 255));
         }
@@ -191,6 +216,7 @@ namespace LetThereBeLight
         {
             if (index < 0 || index >= items.Count) return;
             value = Math.Max(0, Math.Min(100, value));
+            var before = items.Select(i => i.Value).ToList();
             items[index].Value = value;
             if (items[index].Kind == Kind.All)
                 foreach (var i in items) i.Value = value;
@@ -202,7 +228,9 @@ namespace LetThereBeLight
             }
             var screens = items.Where(i => i.Kind != Kind.All).ToList();
             if (items[0].Kind == Kind.All && index != 0) items[0].Value = (int)Math.Round(screens.Average(i => i.Value));
-            if (Visible) frames.Start();
+            if (!Visible) return;
+            for (int i = 0; i < items.Count; i++) if (items[i].Value != before[i]) Say(AccessibleEvents.ValueChange, i);
+            frames.Start();
         }
 
         public static int Notches(ref int total, int delta)
@@ -216,7 +244,7 @@ namespace LetThereBeLight
 
         void Nudge(int by)
         {
-            if (items[selected].Kind == Kind.All) NudgeAll(by); else Apply(selected, items[selected].Value + by);
+            if (items[focus].Kind == Kind.All) NudgeAll(by); else Apply(focus, items[focus].Value + by);
         }
 
         public void NudgeAll(int by)
@@ -237,12 +265,49 @@ namespace LetThereBeLight
         {
             var p = Local(e.Location);
             int hit = Hit(p);
-            if (hit == Painter.Menu) SettingsWanted?.Invoke();
-            else if (hit == Painter.Why) HelpWanted?.Invoke();
-            else if (hit == Painter.Retry) Retry();
-            else if (hit == Painter.AutoSwitch) Settings.Auto = !Settings.Auto;
-            else if (hit >= 0) { active = selected = hit; dragging = true; Drag(p, true); }
+            if (hit < 0) return;
+            cues = false;
+            if (hit >= Painter.AutoSwitch) Press(hit);
+            else { active = focus = hit; dragging = true; Drag(p, true); }
         }
+
+        void Press(int button)
+        {
+            if (button == Painter.Menu) SettingsWanted?.Invoke();
+            else if (button == Painter.Why) HelpWanted?.Invoke();
+            else if (button == Painter.Retry) Retry();
+            else if (button == Painter.AutoSwitch)
+            {
+                Settings.Auto = !Settings.Auto;
+                Say(AccessibleEvents.StateChange, button);
+            }
+        }
+
+        List<int> Stops()
+        {
+            var stops = Enumerable.Range(0, items.Count).ToList();
+            if (Notice != null) stops.AddRange(new[] { Painter.Why, Painter.Retry });
+            stops.AddRange(new[] { Painter.AutoSwitch, Painter.Menu });
+            return stops;
+        }
+
+        void Hop(int by)
+        {
+            var stops = Stops();
+            Land((stops.IndexOf(focus) + by + stops.Count) % stops.Count);
+        }
+
+        void Land(int stop)
+        {
+            focus = Stops()[stop];
+            cues = true;
+            if (Visible) Draw();
+            Say(AccessibleEvents.Focus, focus);
+        }
+
+        void Say(AccessibleEvents what, int part) => AccessibilityNotifyClients(what, Stops().IndexOf(part));
+
+        protected override AccessibleObject CreateAccessibilityInstance() => new Voice(this);
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
@@ -277,11 +342,37 @@ namespace LetThereBeLight
         {
             if (key == Keys.Escape) { Dismiss(); return true; }
             if (key == Keys.F5 && Notice != null) { Retry(); return true; }
-            if (items.Count == 0) return base.ProcessCmdKey(ref msg, key);
-            if (key == Keys.Tab) { selected = (selected + 1) % items.Count; return true; }
-            if (key == Keys.Right || key == Keys.Up) { Nudge(5); return true; }
-            if (key == Keys.Left || key == Keys.Down) { Nudge(-5); return true; }
-            return base.ProcessCmdKey(ref msg, key);
+            if (key == Keys.Tab) { Hop(1); return true; }
+            if (key == (Keys.Shift | Keys.Tab)) { Hop(-1); return true; }
+            const int repeated = 0x40000000;
+            bool held = ((long)msg.LParam & repeated) != 0;
+            bool done = focus >= Painter.AutoSwitch ? PressKey(key, held) : SlideKey(key);
+            if (!done) return base.ProcessCmdKey(ref msg, key);
+            if (!Visible || cues) return true;
+            cues = true;
+            Draw();
+            return true;
+        }
+
+        bool PressKey(Keys key, bool held)
+        {
+            if (key != Keys.Enter && key != Keys.Space) return false;
+            if (!held) Press(focus);
+            return true;
+        }
+
+        bool SlideKey(Keys key)
+        {
+            int digit = key >= Keys.D0 && key <= Keys.D9 ? key - Keys.D0 : key >= Keys.NumPad0 && key <= Keys.NumPad9 ? key - Keys.NumPad0 : -1;
+            if (key == Keys.Right || key == Keys.Up) Nudge(5);
+            else if (key == Keys.Left || key == Keys.Down) Nudge(-5);
+            else if (key == Keys.PageUp) Nudge(20);
+            else if (key == Keys.PageDown) Nudge(-20);
+            else if (key == Keys.Home) Apply(focus, 0);
+            else if (key == Keys.End) Apply(focus, 100);
+            else if (digit >= 0) Apply(focus, digit == 0 ? 100 : digit * 10);
+            else return false;
+            return true;
         }
 
         protected override void OnDeactivate(EventArgs e)
@@ -294,6 +385,109 @@ namespace LetThereBeLight
         {
             var at = new Point(screen.Bounds.X + screen.Bounds.Width / 2, screen.Bounds.Y + screen.Bounds.Height / 2);
             return GetDpiForMonitor(MonitorFromPoint(at, 2), 0, out uint x, out _) == 0 ? x / 96f : 1;
+        }
+
+        Rectangle Spot(int part)
+        {
+            var d = Designs.All[design];
+            int n = Math.Max(1, items.Count);
+            var r = part < Painter.AutoSwitch ? d.Cell(part, n) : Painter.Button(d, n, part, Notice != null);
+            return new Rectangle(Left + (int)((r.X + Painter.Margin) * scale), Top + (int)((r.Y + Painter.Margin) * scale), (int)(r.Width * scale), (int)(r.Height * scale));
+        }
+
+        sealed class Voice : ControlAccessibleObject
+        {
+            readonly Flyout panel;
+            readonly Dictionary<int, Part> parts = new Dictionary<int, Part>();
+
+            public Voice(Flyout panel) : base(panel) => this.panel = panel;
+
+            public override string Name => panel.items.Count > 0 ? panel.Text : panel.Text + ". " + Screens.Empty(panel.scanned, panel.missing, panel.hidden);
+            public override AccessibleRole Role => AccessibleRole.Dialog;
+            public override int GetChildCount() => panel.Stops().Count;
+
+            public override AccessibleObject GetChild(int index)
+            {
+                var stops = panel.Stops();
+                return index >= 0 && index < stops.Count ? Of(stops[index]) : null;
+            }
+
+            public override AccessibleObject GetFocused() => panel.Focused ? Of(panel.focus) : null;
+
+            public override AccessibleObject HitTest(int x, int y)
+            {
+                int hit = panel.Hit(panel.Local(new Point(x - panel.Left, y - panel.Top)));
+                return hit >= 0 ? (AccessibleObject)Of(hit) : Bounds.Contains(x, y) ? this : null;
+            }
+
+            Part Of(int part)
+            {
+                if (!parts.TryGetValue(part, out var found)) parts[part] = found = new Part(panel, this, part);
+                return found;
+            }
+        }
+
+        sealed class Part : AccessibleObject
+        {
+            readonly Flyout panel;
+            readonly AccessibleObject parent;
+            readonly int part;
+
+            public Part(Flyout panel, AccessibleObject parent, int part)
+            {
+                this.panel = panel;
+                this.parent = parent;
+                this.part = part;
+            }
+
+            bool Here => panel.Stops().Contains(part);
+            Item Slider => part < panel.items.Count ? panel.items[part] : null;
+            public override AccessibleObject Parent => parent;
+            public override Rectangle Bounds => Here ? panel.Spot(part) : Rectangle.Empty;
+            public override string KeyboardShortcut => part == Painter.Retry ? "F5" : null;
+            public override AccessibleRole Role => part < Painter.AutoSwitch ? AccessibleRole.Slider : part == Painter.AutoSwitch ? AccessibleRole.CheckButton : AccessibleRole.PushButton;
+            public override string DefaultAction => part < Painter.AutoSwitch ? null : part == Painter.AutoSwitch ? "Switch" : "Press";
+
+            public override string Name
+            {
+                get
+                {
+                    if (part == Painter.AutoSwitch) return "Auto brightness";
+                    if (part == Painter.Menu) return "Settings";
+                    if (part == Painter.Retry) return "Retry";
+                    if (part == Painter.Why) return panel.Notice?.Title + ": " + panel.Notice?.Text;
+                    return Slider?.Kind == Kind.All ? "All screens" : Slider?.Name;
+                }
+            }
+
+            public override string Value
+            {
+                get => Slider == null ? null : Slider.Value + "%";
+                set { if (int.TryParse((value ?? "").TrimEnd('%', ' '), out int level)) panel.Apply(part, level); }
+            }
+
+            public override AccessibleStates State
+            {
+                get
+                {
+                    if (!Here) return AccessibleStates.Invisible;
+                    var state = AccessibleStates.Focusable;
+                    if (panel.Focused && panel.focus == part) state |= AccessibleStates.Focused;
+                    if (part == Painter.AutoSwitch && Settings.Auto) state |= AccessibleStates.Checked;
+                    if (part == Painter.Retry && panel.looking) state |= AccessibleStates.Unavailable;
+                    return state;
+                }
+            }
+
+            public override void DoDefaultAction()
+            {
+                if (Here && part >= Painter.AutoSwitch) panel.Press(part);
+            }
+
+            public override void Select(AccessibleSelection flags)
+            {
+                if (Here && (flags & AccessibleSelection.TakeFocus) != 0) panel.Land(panel.Stops().IndexOf(part));
+            }
         }
 
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);

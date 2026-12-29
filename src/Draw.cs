@@ -38,7 +38,7 @@ namespace LetThereBeLight
         public Color Dim = Color.FromArgb(150, 255, 255, 255);
         public Color Edge = Color.FromArgb(40, 255, 255, 255);
         public string Face = "Segoe UI";
-        public float Radius = 14;
+        public float Radius = 14, RingRadius = 12;
         public bool Columns;
         public float Step = 62;
         public float Wide = 340;
@@ -62,6 +62,7 @@ namespace LetThereBeLight
         }
 
         public virtual RectangleF Track(RectangleF c) => c;
+        public virtual RectangleF Ring(RectangleF c) => RectangleF.Inflate(c, 6, -3);
 
         public int ValueAt(RectangleF cell, PointF p)
         {
@@ -303,15 +304,15 @@ namespace LetThereBeLight
             return new Size((int)Math.Ceiling(size.Width * scale) + m, (int)Math.Ceiling(size.Height * scale) + m);
         }
 
-        public static Bitmap Render(Design d, IList<Item> items, float scale, int hot, bool auto, string empty, Notice note = null)
+        public static Bitmap Render(Design d, IList<Item> items, float scale, int hot, bool auto, string empty, Notice note = null, int focus = -1)
         {
             var size = SizeOf(d, items.Count, scale, note != null);
             var result = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
-            Render(result, d, items, scale, hot, auto, empty, note);
+            Render(result, d, items, scale, hot, auto, empty, note, focus);
             return result;
         }
 
-        public static void Render(Bitmap result, Design d, IList<Item> items, float scale, int hot, bool auto, string empty, Notice note = null)
+        public static void Render(Bitmap result, Design d, IList<Item> items, float scale, int hot, bool auto, string empty, Notice note = null, int focus = -1)
         {
             int n = Math.Max(1, items.Count);
             var size = d.Measure(n);
@@ -329,6 +330,7 @@ namespace LetThereBeLight
                     for (int i = 0; i < items.Count; i++) d.Paint(g, d.Cell(i, n), items[i]);
                     if (note != null) Warn(g, d, n, hot, note);
                     Footer(g, d, n, hot, auto, note != null);
+                    if (focus >= 0) Focus(g, d, n, focus, note != null);
                 }
                 using (var g = Graphics.FromImage(result))
                 {
@@ -349,6 +351,12 @@ namespace LetThereBeLight
                     D.Stroke(g, RectangleF.Inflate(box, -0.5f, -0.5f), d.Radius * scale, d.Edge, 1);
                 }
             }
+        }
+
+        static void Focus(Graphics g, Design d, int n, int at, bool note)
+        {
+            var r = at < AutoSwitch ? d.Ring(d.Cell(at, n)) : at == Retry ? RectangleF.Inflate(Button(d, n, at, note), 3, 3) : Button(d, n, at, note);
+            D.Stroke(g, r, at < AutoSwitch ? d.RingRadius : Math.Min(12, d.Radius), d.Ink, 2);
         }
 
         static void Warn(Graphics g, Design d, int n, int hot, Notice note)

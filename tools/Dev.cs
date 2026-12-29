@@ -34,6 +34,7 @@ namespace LetThereBeLight
                 case "demo": Demo(int.Parse(args[1]), int.Parse(args[2])); return 0;
                 case "windows": WindowSheet(args[1]); return 0;
                 case "small": SmallSheet(args[1]); return 0;
+                case "focus": FocusSheet(args[1]); return 0;
                 case "missing": MissingSheet(args[1]); return 0;
                 case "levelbar": BarSheet(args[1]); return 0;
                 case "selftest": return SelfTest();
@@ -148,6 +149,24 @@ namespace LetThereBeLight
                     }
                     sheet.Save(Path.Combine(folder, "missing-" + d.Name.ToLowerInvariant() + ".png"), ImageFormat.Png);
                 }
+        }
+
+        static void FocusSheet(string path)
+        {
+            int[] stops = { 0, 1, Painter.Why, Painter.Retry, Painter.AutoSwitch, Painter.Menu };
+            var dell = Screen("a", "DELL U2720Q", false);
+            using (var sheet = new Bitmap(stops.Length * 400, Designs.All.Length * 420))
+            using (var g = Graphics.FromImage(sheet))
+            {
+                for (int i = 0; i < Designs.All.Length; i++)
+                    for (int k = 0; k < stops.Length; k++)
+                    {
+                        Designs.Dress(k % 2 == 1);
+                        using (var b = new SolidBrush(k % 2 == 0 ? D.C(0x3A4152) : D.C(0xC9D2E0))) g.FillRectangle(b, k * 400, i * 420, 400, 420);
+                        using (var bmp = Painter.Render(Designs.All[i], Sample(58, 82, 34), 1, -1, k % 2 == 0, "", Screens.Missing(new List<Display> { dell }, false), stops[k])) g.DrawImageUnscaled(bmp, k * 400 + 4, i * 420 + 4);
+                    }
+                sheet.Save(path, ImageFormat.Png);
+            }
         }
 
         static void BarSheet(string path)
@@ -418,6 +437,7 @@ namespace LetThereBeLight
             TestFirstAuto(yes);
             TestReport(yes);
             TestKeyboard(yes);
+            TestPanelKeys(yes);
             TestLayout(yes);
             Directory.Delete(Settings.Folder, true);
             const int day = 420, night = 1140;
@@ -1898,6 +1918,96 @@ namespace LetThereBeLight
                 window.Close();
             }
             Settings.Shortcuts = false;
+        }
+
+        static void TestPanelKeys(Action<string, bool> yes)
+        {
+            Settings.Auto = false;
+            using (var engine = Fake(Screen("a", "DELL", true, 40), Screen("b", "LG", false), Screen("p", "Laptop", true, 60, true)))
+            using (var auto = new Auto(engine))
+            using (var flyout = new Flyout(engine, auto))
+            {
+                int settings = 0, help = 0;
+                flyout.SettingsWanted += () => settings++;
+                flyout.HelpWanted += () => help++;
+                flyout.Sync(true);
+                flyout.Popup(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
+                Application.DoEvents();
+                var method = typeof(Flyout).GetMethod("ProcessCmdKey", BindingFlags.NonPublic | BindingFlags.Instance);
+                Func<Keys, bool> press = k => (bool)method.Invoke(flyout, new object[] { new Message(), k });
+                Func<string, int> level = id => engine.Snapshot().Find(d => d.Id == id).Value;
+                var voice = flyout.AccessibilityObject;
+                Func<List<AccessibleObject>> parts = () => Enumerable.Range(0, voice.GetChildCount()).Select(voice.GetChild).ToList();
+                Func<string> at = () => voice.GetFocused()?.Name;
+
+                yes("a screen reader finds every part", string.Join("|", parts().Select(p => p.Name + "," + p.Role + "," + p.Value)) ==
+                    "All screens,Slider,50%|DELL,Slider,40%|Laptop,Slider,60%|LG: Does not answer. See why,PushButton,|Retry,PushButton,|Auto brightness,CheckButton,|Settings,PushButton,");
+                yes("every part has a place in the panel", parts().All(p => p.Bounds.Width > 10 && p.Bounds.Height > 10 && flyout.Bounds.Contains(p.Bounds) && p.Parent == voice));
+                yes("a point in a part finds that part", parts().Where(p => p.Role == AccessibleRole.Slider).All(p => voice.HitTest(p.Bounds.X + p.Bounds.Width / 2, p.Bounds.Y + p.Bounds.Height / 2) == p));
+                yes("the panel starts on the first slider", at() == "All screens");
+
+                var seen = new List<string>();
+                for (int i = 0; i < 7; i++) { press(Keys.Tab); seen.Add(at()); }
+                yes("tab goes through every part and around", string.Join("|", seen) == "DELL|Laptop|LG: Does not answer. See why|Retry|Auto brightness|Settings|All screens");
+                press(Keys.Shift | Keys.Tab);
+                yes("shift and tab goes back", at() == "Settings");
+                yes("enter opens settings", press(Keys.Enter) && settings == 1);
+                press(Keys.Shift | Keys.Tab);
+                yes("space turns auto on", press(Keys.Space) && Settings.Auto && (voice.GetFocused().State & AccessibleStates.Checked) != 0);
+                yes("space turns auto off", press(Keys.Space) && !Settings.Auto && (voice.GetFocused().State & AccessibleStates.Checked) == 0);
+                yes("a held space switches once", (bool)method.Invoke(flyout, new object[] { new Message { LParam = (IntPtr)0x40390001 }, Keys.Space }) && !Settings.Auto);
+                yes("arrows on a button change nothing", !press(Keys.Up) && level("a") == 40 && level("p") == 60);
+                for (int i = 0; i < 2; i++) press(Keys.Shift | Keys.Tab);
+                yes("enter on the notice opens help", press(Keys.Enter) && help == 1);
+                press(Keys.Tab);
+                yes("retry looks again", press(Keys.Enter) && flyout.Notice.Busy && (voice.GetFocused().State & AccessibleStates.Unavailable) != 0);
+                flyout.Sync(true);
+
+                for (int i = 0; i < 3; i++) press(Keys.Shift | Keys.Tab);
+                yes("back on the first monitor", at() == "DELL");
+                press(Keys.End);
+                yes("end is full brightness for that screen only", level("a") == 100 && level("p") == 60);
+                press(Keys.Home);
+                yes("home is the lowest level", level("a") == 0);
+                press(Keys.D7);
+                yes("seven is 70%", level("a") == 70 && voice.GetFocused().Value == "70%");
+                press(Keys.NumPad3);
+                yes("the number pad works too", level("a") == 30);
+                press(Keys.D0);
+                yes("zero is 100%", level("a") == 100);
+                press(Keys.PageDown);
+                yes("page down is 20 less", level("a") == 80);
+                press(Keys.Up);
+                yes("an arrow is 5 more", level("a") == 85 && level("p") == 60);
+                voice.GetFocused().Value = "45%";
+                yes("a screen reader can set a level", level("a") == 45);
+                voice.GetFocused().Value = "loud";
+                yes("a wrong level is ignored", level("a") == 45);
+                voice.GetChild(0).Select(AccessibleSelection.TakeFocus);
+                press(Keys.D5);
+                yes("the first slider moves every screen", at() == "All screens" && level("a") == 50 && level("p") == 50);
+
+                for (int i = 0; i < 4; i++) press(Keys.Tab);
+                yes("on retry before the screen comes back", at() == "Retry");
+                var kept = voice.GetFocused();
+                Fake(engine, Screen("a", "DELL", true, 40), Screen("b", "LG", true, 30), Screen("p", "Laptop", true, 60, true));
+                flyout.Sync(true);
+                yes("the focus is never on a part that is gone", at() == "All screens" && kept.Bounds.IsEmpty && (kept.State & AccessibleStates.Invisible) != 0);
+                Fake(engine);
+                flyout.Sync(true);
+                yes("without screens the panel says why", voice.Name.Contains("No screen here") && at() == "Auto brightness" && press(Keys.Tab) && at() == "Settings");
+                yes("number keys without a slider are safe", !press(Keys.D5) && !press(Keys.Home));
+                Fake(engine, Screen("a", "DELL", true, 40));
+                press(Keys.Tab);
+                flyout.Sync(true);
+                yes("arrows work as soon as the screens are found", at() == "DELL" && press(Keys.Up) && level("a") == 45);
+                var click = typeof(Flyout).GetMethod("OnMouseDown", BindingFlags.NonPublic | BindingFlags.Instance);
+                var spot = voice.GetChild(1).Bounds;
+                click.Invoke(flyout, new object[] { new MouseEventArgs(MouseButtons.Left, 1, spot.X + spot.Width / 2 - flyout.Left, spot.Y + spot.Height / 2 - flyout.Top, 0) });
+                yes("a click on auto leaves the arrows on the slider", Settings.Auto && at() == "DELL" && press(Keys.Up) && level("a") == 50);
+                Settings.Auto = false;
+                yes("escape closes", press(Keys.Escape) && !flyout.Visible);
+            }
         }
 
         // Pictures draw controls in another order than a real window, so they do not show what lies on top.
