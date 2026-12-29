@@ -33,6 +33,20 @@ namespace LetThereBeLight
         readonly List<Stepper> times = new List<Stepper>();
         readonly List<Panel> pages = new List<Panel>();
         readonly List<ScreenRow> rows = new List<ScreenRow>();
+        readonly List<Words[]> causes = new List<Words[]>();
+        static readonly string[,] usual =
+        {
+            { "DDC/CI is off", "Turn it on in the monitor's own menu, with the buttons on the monitor." },
+            { "HDR is on", "Many monitors lock their brightness in HDR. Turn HDR off in Windows display settings." },
+            { "DisplayLink dock", "Most of these docks do not pass brightness on. Plug the screen straight into the PC." },
+            { "Graphics driver", "Install the newest driver for your graphics card, then restart the PC." },
+            { "Laptop screen", "It has no DDC/CI and no menu. Install the graphics driver from the laptop maker, then restart." }
+        };
+        static readonly string[,] unsure =
+        {
+            { "Cable or adapter", "Some adapters and docks drop the DDC/CI signal. Plug the screen straight into the PC." },
+            { "Graphics driver", "Install the newest driver for your graphics card, then restart the PC." }
+        };
         bool building, copying;
         Panel list;
         Words none;
@@ -175,19 +189,14 @@ namespace LetThereBeLight
             list.Controls.Add(none);
 
             Row("If a screen does not answer", "A PC sets the brightness of a monitor through a feature called DDC/CI. These are the usual problems.", 292);
-            string[,] causes =
-            {
-                { "DDC/CI is off", "Turn it on in the monitor's own menu, with the buttons on the monitor." },
-                { "HDR is on", "Many monitors lock their brightness in HDR. Turn HDR off in Windows display settings." },
-                { "DisplayLink dock", "Most of these docks do not pass brightness on. Plug the screen straight into the PC." },
-                { "Graphics driver", "Install the newest driver for your graphics card, then restart the PC." },
-                { "Laptop screen", "It has no DDC/CI and no menu. Install the graphics driver from the laptop maker, then restart." }
-            };
-            for (int i = 0; i < causes.GetLength(0); i++)
+            for (int i = 0; i < usual.GetLength(0); i++)
             {
                 float y = 342 + i * 26;
-                into.Controls.Add(new Words { Text = causes[i, 0], Strong = true, Px = P(13), Bounds = R(Left0, y, 136, 20) });
-                into.Controls.Add(new Words { Text = causes[i, 1], Px = P(13), Bounds = R(Left0 + 136, y, 574, 20) });
+                var what = new Words { Strong = true, Px = P(13), Bounds = R(Left0, y, 136, 20) };
+                var help = new Words { Px = P(13), Bounds = R(Left0 + 136, y, 574, 20) };
+                into.Controls.Add(what);
+                into.Controls.Add(help);
+                causes.Add(new[] { what, help });
             }
 
             var find = new Push { Text = "Find screens again", Bounds = R(Left0, 484, 158, 32), Px = P(13) };
@@ -241,6 +250,16 @@ namespace LetThereBeLight
                 none.Visible = rows.Count == 0;
             }
             for (int i = 0; i < rows.Count; i++) rows[i].Fill(screens[i]);
+            ShowCauses(screens.Where(d => !d.Ok && !Settings.Hidden(d.Id)).ToList());
+        }
+
+        void ShowCauses(List<Display> missing)
+        {
+            var lines = missing.Select(d => new[] { Screens.NameOf(d), Reason.Of(d.Why).Fix }).ToList();
+            var others = missing.Count == 0 ? usual : missing.Any(d => d.Why == Why.Unknown) ? unsure : new string[0, 2];
+            for (int i = 0; i < others.GetLength(0); i++) lines.Add(new[] { others[i, 0], others[i, 1] });
+            for (int i = 0; i < causes.Count; i++)
+                for (int k = 0; k < 2; k++) causes[i][k].Text = i < lines.Count ? lines[i][k] : "";
         }
 
         void Footer()
@@ -405,7 +424,7 @@ namespace LetThereBeLight
             show.AccessibleName = "Show " + Screens.NameOf(d);
             show.Checked = !hidden;
             status.Alert = !d.Ok && !hidden;
-            status.Text = hidden ? "Hidden" : d.Ok ? d.Value + "%" : "Does not answer";
+            status.Text = hidden ? "Hidden" : d.Ok ? d.Value + "%" : Reason.Of(d.Why).Short;
             Invalidate(true);
         }
 

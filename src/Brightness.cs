@@ -5,6 +5,7 @@ using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Microsoft.Win32;
 
 namespace LetThereBeLight
 {
@@ -13,7 +14,8 @@ namespace LetThereBeLight
         public string Id;
         public string Name;
         public bool Internal;
-        public bool Ok;
+        public bool Ok, Answered;
+        public Why Why;
         public int Value;
         internal IntPtr Handle;
         internal uint Max;
@@ -130,7 +132,7 @@ namespace LetThereBeLight
         public List<Display> Snapshot()
         {
             lock (gate)
-                return displays.Select(d => new Display { Id = d.Id, Name = d.Name, Internal = d.Internal, Ok = d.Ok, Value = d.Value }).ToList();
+                return displays.Select(d => new Display { Id = d.Id, Name = d.Name, Internal = d.Internal, Ok = d.Ok, Answered = d.Max > 0, Value = d.Value }).ToList();
         }
 
         public bool Set(string id, int value, bool byUser = true)
@@ -678,11 +680,32 @@ namespace LetThereBeLight
             const int active = 1;
             for (uint i = 0; EnumDisplayDevices(info.Device, i, ref d, interfaceName); i++)
             {
-                var parts = (d.Id ?? "").Replace(@"\\?\", "").Split('#');
-                if ((d.State & active) != 0 && parts.Length >= 3)
-                    keys.Add(string.Join(@"\", parts[0], parts[1], parts[2]).ToUpperInvariant());
+                string key = Screens.Key(d.Id ?? "");
+                if ((d.State & active) != 0 && key.Length > 0) keys.Add(key);
             }
             return keys;
+        }
+
+        public static HashSet<string> OnBasicDriver()
+        {
+            var ids = new HashSet<string>();
+            var card = new DisplayDevice { Size = Marshal.SizeOf(typeof(DisplayDevice)) };
+            var screen = card;
+            for (uint i = 0; EnumDisplayDevices(null, i, ref card, 0); i++)
+            {
+                if (!IsBasic(card.Key)) continue;
+                for (uint k = 0; EnumDisplayDevices(card.Name, k, ref screen, 1); k++) ids.Add(Screens.Key(screen.Id ?? ""));
+            }
+            return ids;
+        }
+
+        static bool IsBasic(string key)
+        {
+            const string root = @"\Registry\Machine\";
+            int end = (key ?? "").LastIndexOf('\\');
+            if (end < root.Length || !key.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return false;
+            using (var k = Registry.LocalMachine.OpenSubKey(key.Substring(root.Length, end - root.Length) + @"\Video"))
+                return string.Equals(k?.GetValue("Service") as string, "BasicDisplay", StringComparison.OrdinalIgnoreCase);
         }
     }
 }

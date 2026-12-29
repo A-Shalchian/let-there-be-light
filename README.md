@@ -10,7 +10,7 @@ A brightness slider for every screen on Windows, behind one sun icon next to the
 
 - Sets the brightness of laptop screens and external monitors. External monitors need DDC/CI, which is usually on in the monitor's own menu.
 - Rename or hide a screen in settings, or give it a lowest and highest level.
-- Shows screens that do not answer, with a Retry button and the usual causes. A report you can copy helps when you ask for help. It leaves out your user name, the computer name, file paths, serial numbers, and the names you gave your screens.
+- Shows screens that do not answer, with a Retry button and the reason: HDR, a USB dock, a missing driver, Remote Desktop, or DDC/CI that is probably off. A report you can copy helps when you ask for help. It leaves out your user name, the computer name, file paths, serial numbers, and the names you gave your screens.
 - Click the sun to open the sliders, or scroll over it to change every screen.
 - On Windows 11, the installer keeps the sun next to the clock. You can turn that off in the installer, the settings or the right click menu.
 - Turn on keyboard shortcuts in settings to change every screen from any app.

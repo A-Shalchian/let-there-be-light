@@ -123,6 +123,8 @@ namespace LetThereBeLight
             var dell = Screen("a", "DELL U2720Q", false);
             var laptop = Screen("b", "Laptop", false, 0, true);
             var tv = Screen("c", "Living room television with a very long name", false);
+            dell.Why = Why.Hdr;
+            laptop.Why = Why.Laptop;
             var cases = new[]
             {
                 new { Items = new List<Item>(), Missing = new List<Display> { dell }, Looking = false, Hot = -1 },
@@ -1269,14 +1271,15 @@ namespace LetThereBeLight
             var good = Screen("a", "DELL", true, 40);
             var bad = Screen("b", "LG", false);
             var panel = Screen("p", "BOE", false);
-            Func<HashSet<string>> inside = () => new HashSet<string> { "p", "a" };
-            Func<HashSet<string>> never = () => throw new InvalidOperationException();
+            Func<Dictionary<string, Link>> inside = () => new Dictionary<string, Link> { { "p", new Link { Inside = true } }, { "a", new Link { Inside = true } } };
+            Func<Dictionary<string, Link>> never = () => throw new InvalidOperationException();
             yes("no question to Windows when all screens answer", Screens.Mark(new List<Display> { good }, never).Count == 1);
             var marked = Screens.Mark(new List<Display> { good, bad, panel }, inside);
             yes("a silent laptop screen is known as built in", panel.Internal && panel.Name == "Laptop" && !bad.Internal && !good.Internal && marked.Count == 3);
             yes("nothing missing means no notice", Screens.Missing(new List<Display>(), false) == null);
             yes("one missing screen is named", Screens.Missing(new List<Display> { bad }, false).Title == "LG");
             yes("a laptop screen has its own text", Screens.Missing(new List<Display> { panel }, false).Text != Screens.Missing(new List<Display> { bad }, false).Text);
+            TestReasons(yes);
             yes("the first search shows no problem", Screens.Empty(false, new List<Display>(), false) == "Looking for screens");
 
             foreach (var d in Designs.All)
@@ -1300,14 +1303,14 @@ namespace LetThereBeLight
             using (var engine = Fake(bad, Screen("q", "BOE", false)))
             {
                 int asked = 0;
-                Screens.AskWindows = () => { asked++; return new HashSet<string> { "q" }; };
+                Screens.AskWindows = () => { asked++; return new Dictionary<string, Link> { { "q", new Link { Inside = true } } }; };
                 Screens.Searched();
                 for (int i = 0; i < 20; i++) Screens.InUse(engine);
                 yes("Windows is asked for the built-in screen once per search", asked == 1 && Screens.List(engine).Last().Internal);
                 Screens.Searched();
                 Screens.List(engine);
                 yes("a new search asks again", asked == 2);
-                Screens.AskWindows = Screens.BuiltIn;
+                Screens.AskWindows = Screens.Links;
                 Screens.Searched();
             }
             using (var engine = Fake())
@@ -1322,6 +1325,76 @@ namespace LetThereBeLight
                 Fake(engine, Screen("a", "DELL", true, 40), Screen("b", "LG", true, 60));
                 flyout.Sync(true);
                 yes("the notice goes when the screen answers", flyout.Notice == null && flyout.Level == 50);
+            }
+        }
+
+        static void TestReasons(Action<string, bool> yes)
+        {
+            Func<Link, bool, bool, Why> why = (link, builtIn, answered) =>
+            {
+                var d = Screen("x", "LG", false, 0, builtIn);
+                d.Answered = answered;
+                Screens.Mark(new List<Display> { d }, () => new Dictionary<string, Link> { { "x", link } });
+                return d.Why;
+            };
+            yes("a silent monitor has no sure reason", why(new Link { Technology = 10 }, false, false) == Why.Unknown);
+            yes("a monitor that answered before stopped", why(new Link { Technology = 10 }, false, true) == Why.Stopped);
+            yes("HDR is named", why(new Link { Technology = 10, Hdr = true }, false, true) == Why.Hdr);
+            yes("a USB dock is named", why(new Link { Technology = 16, Hdr = true }, false, false) == Why.Usb);
+            yes("a wireless screen is named", why(new Link { Technology = 15 }, false, false) == Why.Wireless);
+            yes("a screen made by an app is named", why(new Link { Technology = 17 }, false, false) == Why.Virtual);
+            yes("a missing driver is named", why(new Link { Technology = 10, BasicDriver = true }, false, false) == Why.BasicDriver);
+            yes("a laptop screen without a driver is named", why(new Link { Inside = true, BasicDriver = true }, false, false) == Why.BasicDriver);
+            yes("HDR is not blamed for a laptop screen", why(new Link { Inside = true, Hdr = true }, false, false) == Why.Laptop);
+            var lost = Screen("y", "LG", false);
+            Screens.Mark(new List<Display> { lost }, () => new Dictionary<string, Link>());
+            yes("a screen Windows says nothing about is safe", lost.Why == Why.Unknown && !lost.Internal);
+            Screens.Remote = () => true;
+            yes("Remote Desktop is named", why(new Link(), false, false) == Why.Remote && Screens.Empty(true, new List<Display>(), false).Contains("Remote Desktop"));
+            Screens.Remote = () => false;
+
+            Func<Why, Display> silent = w => { var d = Screen("s" + w, "LG " + w, false); d.Why = w; return d; };
+            yes("the notice names HDR", Screens.Missing(new List<Display> { silent(Why.Hdr) }, false).Text == "HDR is on. See why");
+            yes("two reasons give a general notice", Screens.Missing(new List<Display> { silent(Why.Hdr), silent(Why.Usb) }, false).Text == "Do not answer. See why");
+            using (var page = new Bitmap(1, 1))
+            using (var g = Graphics.FromImage(page))
+                foreach (Why w in Enum.GetValues(typeof(Why)))
+                {
+                    var r = Reason.Of(w);
+                    D.Quality(g);
+                    Func<string, float, float> wide = (text, px) => g.MeasureString(text, D.F("Segoe UI", px), 9999, StringFormat.GenericTypographic).Width;
+                    yes("the words for " + w + " fit", wide(r.Fix, 13) < 570 && wide(r.Short, 12) < 200);
+                    foreach (var d in Designs.All)
+                    {
+                        Func<string, float, float> drawn = (text, px) => g.MeasureString(text, D.F(d.Face, px), 9999, StringFormat.GenericTypographic).Width;
+                        float hint = drawn(r.Hint, 13), note = drawn(r.Short + ". See why", 12), room = Painter.Button(d, 1, Painter.Retry, true).X - Painter.Strip(d, 1).X - 20;
+                        if (hint >= d.Measure(1).Width - Design.Pad * 2 || note >= room) Console.WriteLine(d.Name + " " + w + " hint " + hint + " note " + note + " room " + room);
+                        yes("the panel has room for " + w + " in " + d.Name, hint < d.Measure(1).Width - Design.Pad * 2 && note < room);
+                    }
+                }
+            foreach (var link in Screens.Links()) Console.WriteLine("this PC: built in " + link.Value.Inside + ", HDR " + link.Value.Hdr + ", basic driver " + link.Value.BasicDriver + ", connection " + link.Value.Technology);
+
+            using (var engine = Fake(silent(Why.Hdr), Screen("ok", "DELL", true, 40)))
+            using (var hotkeys = new Hotkeys())
+            {
+                Screens.AskWindows = () => new Dictionary<string, Link> { { "sHdr", new Link { Technology = 10, Hdr = true } } };
+                Screens.Searched();
+                using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 4000, 4000), 1))
+                {
+                    window.Show();
+                    Func<List<string>> words = () => All(window).OfType<Words>().Select(w => w.Text).ToList();
+                    yes("settings give the one real reason", words().Contains(Reason.Of(Why.Hdr).Fix) && words().Contains("LG Hdr") && !words().Contains("DisplayLink dock"));
+                    Settings.Hide("sHdr", true);
+                    yes("a hidden screen needs no reason", words().Contains("DDC/CI is off") && words().Contains("DisplayLink dock"));
+                    Settings.Hide("sHdr", false);
+                    Screens.AskWindows = () => new Dictionary<string, Link>();
+                    Screens.Searched();
+                    window.ShowScreens();
+                    yes("without a sure reason only what is still possible is listed", words().Contains(Reason.Of(Why.Unknown).Fix) && words().Contains("Cable or adapter") && !words().Contains("HDR is on") && !words().Contains("DisplayLink dock"));
+                    window.Close();
+                }
+                Screens.AskWindows = Screens.Links;
+                Screens.Searched();
             }
         }
 

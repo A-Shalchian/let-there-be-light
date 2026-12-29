@@ -25,7 +25,7 @@ namespace LetThereBeLight
             {
                 var d = screens[i];
                 text.AppendLine("Screen " + (i + 1) + ": " + Screens.Clean(d.Name) + ", " + (d.Internal ? "built in" : "external") + ", "
-                    + (d.Ok ? "answers, " + d.Value + "%" : "does not answer") + (Settings.Hidden(d.Id) ? ", hidden" : ""));
+                    + (d.Ok ? "answers, " + d.Value + "%" : "does not answer" + (d.Why == Why.Unknown ? "" : ", " + Reason.Of(d.Why).Short)) + (Settings.Hidden(d.Id) ? ", hidden" : ""));
             }
             return text.ToString();
         }
