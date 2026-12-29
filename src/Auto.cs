@@ -24,12 +24,13 @@ namespace LetThereBeLight
         {
             double sinceDay = (now - day + 1440) % 1440, length = (night - day + 1440) % 1440;
             if (length == 0) return 1;
-            return sinceDay < length
-                ? (float)Math.Min(1, sinceDay / Fade)
-                : 1 - (float)Math.Min(1, (sinceDay - length) / Fade);
+            double darkest = Math.Max(0, 1 - (1440 - length) / Fade), brightest = Math.Min(1, length / Fade);
+            return (float)(sinceDay < length
+                ? Math.Min(1, darkest + sinceDay / Fade)
+                : Math.Max(0, brightest - (sinceDay - length) / Fade));
         }
 
-        internal Func<float> Now = () => Daylight(DateTime.Now.TimeOfDay.TotalMinutes, Settings.Day, Settings.Night);
+        internal Func<float> Now = () => Settings.BySun ? Sun.Daylight(DateTime.Now, Settings.City) : Daylight(DateTime.Now.TimeOfDay.TotalMinutes, Settings.Day, Settings.Night);
 
         public static int Blend(int day, int night, float daylight) => (int)Math.Round(night + (day - night) * daylight);
 

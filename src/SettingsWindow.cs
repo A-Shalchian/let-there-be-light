@@ -48,6 +48,10 @@ namespace LetThereBeLight
             { "Graphics driver", "Install the newest driver for your graphics card, then restart the PC." }
         };
         bool building, copying;
+        Switch autoSwitch;
+        Segment byClock, bySun;
+        CityBox city;
+        Words closest;
         Panel list;
         Words none;
         Control into;
@@ -142,21 +146,35 @@ namespace LetThereBeLight
         {
             Row("Auto brightness", "Fades between a day level and a night level. Move a slider any time and it remembers.", 8);
             var auto = new Switch { AccessibleName = "Auto brightness", Bounds = R(690, 14, 44, 24), Checked = Settings.Auto };
-            auto.CheckedChanged += (o, e) => { Settings.Auto = auto.Checked; foreach (var t in times) t.Enabled = auto.Checked; };
+            auto.CheckedChanged += (o, e) => Settings.Auto = auto.Checked;
             into.Controls.Add(auto);
-            Time("Day starts", Left0, 58, Settings.Day, v => Settings.Day = v);
-            Time("Night starts", 280, 58, Settings.Night, v => Settings.Night = v);
+            autoSwitch = auto;
 
-            Row("Keyboard shortcuts", "Change every screen from any app. Click a box, then press the keys you want.", 122);
-            var on = new Switch { AccessibleName = "Keyboard shortcuts", Bounds = R(690, 128, 44, 24), Checked = Settings.Shortcuts };
+            var ways = Group(Left0, 58, 290, 34);
+            byClock = new Segment { Text = "Set times", Bounds = R(0, 0, 110, 34), Px = P(13) };
+            bySun = new Segment { Text = "Sunrise and sunset", Bounds = R(110, 0, 180, 34), Px = P(13) };
+            bySun.CheckedChanged += (o, e) => { if (bySun.Checked != Settings.BySun) Settings.BySun = bySun.Checked; };
+            ways.Controls.Add(byClock);
+            ways.Controls.Add(bySun);
+            city = new CityBox { AccessibleName = "Closest city", Bounds = R(Left0 + 304, 59, 260, 32), Font = D.F("Segoe UI", P(13)), ItemHeight = P(26), DropDownHeight = P(26) * 12 + 2 };
+            city.Picked += c => Settings.City = c;
+            into.Controls.Add(city);
+            closest = new Words { Text = "Pick the closest city.", Px = P(12), Bounds = R(Left0 + 576, 66, 130, 18) };
+            into.Controls.Add(closest);
+            Time("Day starts", Left0, 102, v => Settings.Day = v);
+            Time("Night starts", 280, 102, v => Settings.Night = v);
+            ShowTimes();
+
+            Row("Keyboard shortcuts", "Change every screen from any app. Click a box, then press the keys you want.", 166);
+            var on = new Switch { AccessibleName = "Keyboard shortcuts", Bounds = R(690, 172, 44, 24), Checked = Settings.Shortcuts };
             on.CheckedChanged += (o, e) => { Settings.Shortcuts = on.Checked; foreach (var f in fields) f.Enabled = on.Checked; };
             into.Controls.Add(on);
             for (int i = 0; i < 2; i++)
             {
                 float x = Left0 + i * 336;
-                into.Controls.Add(new Words { Text = Hotkeys.Names[i], Px = P(13), Bounds = R(x, 178, 66, 20) });
-                var field = new KeyField(hotkeys, i) { Bounds = R(x + 66, 172, 230, 32), Px = P(13), Enabled = Settings.Shortcuts };
-                var trouble = new Words { Alert = true, Px = P(12), Bounds = R(x + 66, 208, 264, 18) };
+                into.Controls.Add(new Words { Text = Hotkeys.Names[i], Px = P(13), Bounds = R(x, 222, 66, 20) });
+                var field = new KeyField(hotkeys, i) { Bounds = R(x + 66, 216, 230, 32), Px = P(13), Enabled = Settings.Shortcuts };
+                var trouble = new Words { Alert = true, Px = P(12), Bounds = R(x + 66, 252, 264, 18) };
                 fields.Add(field);
                 troubles.Add(trouble);
                 into.Controls.Add(field);
@@ -164,8 +182,26 @@ namespace LetThereBeLight
             }
             ShowTrouble();
 
-            Option("Brightness keys move every screen", "The brightness keys on a laptop change your monitors by the same amount.", 250, Settings.BrightnessKeys, v => Settings.BrightnessKeys = v);
-            Option("Put levels back after sleep", "For monitors that forget their level after sleep or a cable change. Auto brightness does this by itself.", 314, Settings.PutBack, v => Settings.PutBack = v);
+            Option("Brightness keys move every screen", "The brightness keys on a laptop change your monitors by the same amount.", 294, Settings.BrightnessKeys, v => Settings.BrightnessKeys = v);
+            Option("Put levels back after sleep", "For monitors that forget their level after sleep or a cable change. Auto brightness does this by itself.", 358, Settings.PutBack, v => Settings.PutBack = v);
+        }
+
+        void ShowTimes()
+        {
+            const int light = -1, dark = -2;
+            bool on = Settings.Auto, sun = Settings.BySun;
+            autoSwitch.Checked = on;
+            (sun ? bySun : byClock).Checked = true;
+            byClock.Enabled = bySun.Enabled = city.Enabled = on;
+            city.Visible = closest.Visible = sun;
+            if (sun && !city.DroppedDown) city.Show(Settings.City);
+            var today = sun ? Sun.On(DateTime.Today, Settings.City, TimeZoneInfo.Local) : new SunTimes { Rise = Settings.Day, Set = Settings.Night };
+            int always = today.AlwaysUp ? light : today.AlwaysDown ? dark : 0;
+            times[0].Say = v => v == light ? "Light all day" : v == dark ? "Dark all day" : DateTime.Today.AddMinutes(v).ToShortTimeString();
+            times[1].Say = times[0].Say;
+            times[0].Fill(always != 0 ? always : today.Rise, 0, 1439);
+            times[1].Fill(always != 0 ? always : today.Set, 0, 1439);
+            foreach (var t in times) t.Enabled = on && !sun;
         }
 
         void Option(string title, string note, float y, bool on, Action<bool> set)
@@ -289,10 +325,10 @@ namespace LetThereBeLight
             if (note != null) into.Controls.Add(new Words { Text = note, Px = P(12), Bounds = R(Left0, y + 24, room, 18) });
         }
 
-        void Time(string label, float x, float y, int minutes, Action<int> set)
+        void Time(string label, float x, float y, Action<int> set)
         {
             into.Controls.Add(new Words { Text = label, Px = P(13), Bounds = R(x, y + 6, 84, 20) });
-            var step = new Stepper { AccessibleName = label, Bounds = R(x + 84, y, 140, 32), Px = P(13), Value = minutes, Around = true, Say = v => DateTime.Today.AddMinutes(v).ToShortTimeString(), Enabled = Settings.Auto };
+            var step = new Stepper { AccessibleName = label, Bounds = R(x + 84, y, 140, 32), Px = P(13), Around = true };
             step.Moved += set;
             times.Add(step);
             into.Controls.Add(step);
@@ -321,6 +357,8 @@ namespace LetThereBeLight
             int dark = Skin.Light ? 0 : 1;
             DwmSetWindowAttribute(Handle, 20, ref dark, 4);
             ShowScreens();
+            ShowTimes();
+            city.Reskin();
             Repaint(this);
         }
 
@@ -332,7 +370,7 @@ namespace LetThereBeLight
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Escape && !rows.Any(r => r.Undo())) Close();
+            if (e.KeyCode == Keys.Escape && !city.DroppedDown && !rows.Any(r => r.Undo())) Close();
             base.OnKeyDown(e);
         }
 
@@ -580,9 +618,10 @@ namespace LetThereBeLight
 
         protected override void Draw(Graphics g, RectangleF r)
         {
-            D.Fill(g, r, 7, Checked ? Skin.Accent : Skin.Field);
-            Ring(g, r, 7);
-            D.T(g, Text, D.F("Segoe UI Semibold", Px), Checked ? Skin.OnAccent : Skin.Text, r, 0);
+            var off = D.Mix(Skin.Dim, Skin.Back, 0.45f);
+            D.Fill(g, r, 7, !Checked ? Skin.Field : Enabled ? Skin.Accent : D.Mix(Skin.Dim, Skin.Back, 0.8f));
+            if (Enabled) Ring(g, r, 7); else D.Stroke(g, r, 7, Skin.Line, 1.2f);
+            D.T(g, Text, D.F("Segoe UI Semibold", Px), !Enabled ? off : Checked ? Skin.OnAccent : Skin.Text, r, 0);
         }
     }
 
@@ -651,6 +690,135 @@ namespace LetThereBeLight
             D.Stroke(e.Graphics, r, 7, Focused && ShowFocusCues ? Skin.Text : over ? Skin.Dim : Skin.Line, 1.2f);
             D.T(e.Graphics, Text, D.F("Segoe UI", Px), Skin.Text, r, 0);
         }
+    }
+
+    sealed class CityBox : ComboBox
+    {
+        public event Action<City> Picked;
+        readonly System.Windows.Forms.Timer pause = new System.Windows.Forms.Timer { Interval = 700 };
+        string typed = "";
+        City kept;
+        bool chosen;
+        readonly System.Diagnostics.Stopwatch sinceKey = System.Diagnostics.Stopwatch.StartNew();
+
+        public CityBox()
+        {
+            pause.Tick += (s, e) => Report();
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            DropDownStyle = ComboBoxStyle.DropDownList;
+            DrawMode = DrawMode.OwnerDrawFixed;
+            Cursor = Cursors.Hand;
+            Items.AddRange(Cities.All.OrderBy(c => c.ToString(), StringComparer.Ordinal).ToArray());
+        }
+
+        public void Show(City city)
+        {
+            kept = city;
+            SelectedItem = city;
+        }
+
+        public void Reskin()
+        {
+            BackColor = Skin.Field;
+            ForeColor = Skin.Text;
+            if (!IsHandleCreated) return;
+            var info = new Info { Size = Marshal.SizeOf(typeof(Info)) };
+            if (GetComboBoxInfo(Handle, ref info)) SetWindowTheme(info.List, Skin.Light ? "Explorer" : "DarkMode_Explorer", null);
+        }
+
+        void Close(bool keep)
+        {
+            typed = "";
+            if (keep) Report(); else Show(kept);
+        }
+
+        void Report()
+        {
+            pause.Stop();
+            if (DroppedDown || SelectedItem == kept || !(SelectedItem is City city)) return;
+            kept = city;
+            Picked?.Invoke(city);
+        }
+
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Reskin(); }
+        protected override void OnHandleDestroyed(EventArgs e) { if (pause.Enabled) Report(); base.OnHandleDestroyed(e); }
+        protected override void OnDropDown(EventArgs e) { Report(); chosen = false; base.OnDropDown(e); }
+        protected override void OnSelectionChangeCommitted(EventArgs e) { chosen = true; base.OnSelectionChangeCommitted(e); }
+        protected override void OnDropDownClosed(EventArgs e) { Invalidate(); base.OnDropDownClosed(e); BeginInvoke(new Action(() => Close(chosen))); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); if (pause.Enabled) Report(); base.OnLostFocus(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+
+        protected override void OnSelectedIndexChanged(EventArgs e)
+        {
+            Invalidate();
+            base.OnSelectedIndexChanged(e);
+            if (DroppedDown || SelectedItem == kept) return;
+            pause.Stop();
+            pause.Start();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (!DroppedDown) ((HandledMouseEventArgs)e).Handled = true;
+            base.OnMouseWheel(e);
+        }
+
+        protected override void OnKeyPress(KeyPressEventArgs e)
+        {
+            if (char.IsControl(e.KeyChar)) { typed = ""; base.OnKeyPress(e); return; }
+            const int fresh = 1200;
+            if (sinceKey.ElapsedMilliseconds > fresh) typed = "";
+            sinceKey.Restart();
+            typed += e.KeyChar;
+            e.Handled = true;
+            var all = Items.Cast<City>().ToList();
+            var found = all.Find(c => c.ToString().StartsWith(typed, StringComparison.OrdinalIgnoreCase)) ?? all.Find(c => c.Country.StartsWith(typed, StringComparison.OrdinalIgnoreCase));
+            if (found != null) SelectedItem = found;
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+            bool here = (e.State & DrawItemState.Selected) != 0;
+            using (var b = new SolidBrush(here ? Skin.Accent : Skin.Field)) e.Graphics.FillRectangle(b, e.Bounds);
+            D.Quality(e.Graphics);
+            var r = new RectangleF(e.Bounds.X + Height * 0.3f, e.Bounds.Y, e.Bounds.Width - Height * 0.4f, e.Bounds.Height);
+            D.T(e.Graphics, Items[e.Index].ToString(), Font, here ? Skin.OnAccent : Skin.Text, r);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Skin.Back);
+            D.Quality(g);
+            var c = Enabled ? Skin.Text : D.Mix(Skin.Dim, Skin.Back, 0.45f);
+            var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
+            D.Fill(g, r, 7, Skin.Field);
+            D.Stroke(g, r, 7, Focused ? Skin.Dim : Skin.Line, 1.2f);
+            D.T(g, SelectedItem?.ToString() ?? "", Font, c, new RectangleF(Height * 0.35f, 0, Width - Height * 1.3f, Height));
+            float x = Width - Height * 0.5f, y = Height / 2f, a = Height * 0.13f;
+            D.Line(g, c, 1.6f, x - a, y - a / 2, x, y + a / 2, true);
+            D.Line(g, c, 1.6f, x, y + a / 2, x + a, y - a / 2, true);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing) pause.Dispose();
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct Info
+        {
+            public int Size;
+            public Rectangle Item, Button;
+            public int State;
+            public IntPtr Combo, Edit, List;
+        }
+
+        [DllImport("user32.dll")] static extern bool GetComboBoxInfo(IntPtr combo, ref Info info);
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr window, string app, string ids);
     }
 
     sealed class Spoken : Control.ControlAccessibleObject

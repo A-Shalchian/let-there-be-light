@@ -17,10 +17,10 @@ A brightness slider for every screen on Windows, behind one sun icon next to the
 - The sliders work from the keyboard and with a screen reader. Tab moves between the parts. An arrow key changes a level by 5, Page Up and Page Down by 20. Home and End go to 0% and 100%. A number key sets that level: 4 is 40% and 0 is 100%.
 - The brightness keys on a laptop move your monitors too.
 - Puts a monitor back to its level when it forgets it after sleep.
-- Auto brightness fades between a day level and a night level at times you set. It goes by the clock, not by the light in the room.
+- Auto brightness fades between a day level and a night level at times you set, or at sunrise and sunset in the city you pick. The app works those times out by itself, without the internet. It goes by the clock, not by the light in the room.
 - Six themes, each dark or light, and 16 tray icons.
 
-The installer is about 250 KB. It is not code signed, so Windows may show a warning.
+The installer is about 310 KB. It is not code signed, so Windows may show a warning.
 
 ## Commands for scripts
 

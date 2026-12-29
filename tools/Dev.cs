@@ -34,6 +34,7 @@ namespace LetThereBeLight
                 case "demo": Demo(int.Parse(args[1]), int.Parse(args[2])); return 0;
                 case "windows": WindowSheet(args[1]); return 0;
                 case "small": SmallSheet(args[1]); return 0;
+                case "sun": return CompareSun(args[1]);
                 case "focus": FocusSheet(args[1]); return 0;
                 case "missing": MissingSheet(args[1]); return 0;
                 case "levelbar": BarSheet(args[1]); return 0;
@@ -99,6 +100,11 @@ namespace LetThereBeLight
                             window.Open(page);
                             Snap(window, Path.Combine(folder, "settings-" + SettingsWindow.Tabs[page].ToLowerInvariant() + "-" + look + "-" + scale * 100 + ".png"));
                         }
+                        Settings.Auto = Settings.BySun = true;
+                        Settings.City = Cities.Find("Toronto, Canada");
+                        window.Open(SettingsWindow.BrightnessPage);
+                        Snap(window, Path.Combine(folder, "settings-sunrise-" + look + "-" + scale * 100 + ".png"));
+                        Settings.Auto = Settings.BySun = false;
                         window.Close();
                     }
             }
@@ -439,6 +445,7 @@ namespace LetThereBeLight
             TestKeyboard(yes);
             TestPanelKeys(yes);
             TestCommands(yes);
+            TestSun(yes);
             TestLayout(yes);
             Directory.Delete(Settings.Folder, true);
             const int day = 420, night = 1140;
@@ -2102,6 +2109,108 @@ namespace LetThereBeLight
             }
             Thread.Sleep(200);
             yes("no answer after the app is gone", Commands.Send(name, new[] { "--list" }, 500) == null);
+        }
+
+        // Compares with times worked out another way, one "city|month|day|rise|set" on each line, in UTC minutes of 2027.
+        static int CompareSun(string file)
+        {
+            double worst = 0;
+            int wrong = 0;
+            foreach (string line in File.ReadAllLines(file))
+            {
+                var p = line.Split('|');
+                var got = Sun.On(new DateTime(2027, int.Parse(p[1]), int.Parse(p[2])), Cities.Find(p[0]), TimeZoneInfo.Utc);
+                bool always = p[3] == "up" || p[3] == "down";
+                if (got.AlwaysUp != (p[3] == "up") || got.AlwaysDown != (p[3] == "down")) { wrong++; Console.WriteLine("differs " + line); continue; }
+                if (always) continue;
+                Func<int, string, double> off = (a, b) => { double d = Math.Abs(a - double.Parse(b, System.Globalization.CultureInfo.InvariantCulture)); return Math.Min(d, 1440 - d); };
+                double most = Math.Max(off(got.Rise, p[3]), off(got.Set, p[4]));
+                if (most > 2) Console.WriteLine(most.ToString("0.0") + " minutes off " + line);
+                worst = Math.Max(worst, most);
+            }
+            Console.WriteLine("worst difference in minutes: " + worst.ToString("0.00") + ", wrong kind: " + wrong);
+            return wrong;
+        }
+
+        static void TestSun(Action<string, bool> yes)
+        {
+            var toronto = Cities.Find("Toronto, Canada");
+            var tromso = Cities.Find("Tromso, Norway");
+            var eastern = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+            Func<int, int, int> at = (h, m) => h * 60 + m;
+            Func<int, int, bool> near = (a, b) => Math.Abs(a - b) <= 2;
+
+            yes("many cities, no name twice", Cities.All.Count > 600 && Cities.All.Select(c => c.ToString()).Distinct().Count() == Cities.All.Count);
+            yes("every place is on the map", Cities.All.All(c => Math.Abs(c.Lat) < 79 && Math.Abs(c.Lon) <= 180 && c.Code.Length == 2));
+            var winter = Sun.On(new DateTime(2026, 12, 21), toronto, eastern);
+            yes("shortest day in Toronto is 7:48 to 16:43", near(winter.Rise, at(7, 48)) && near(winter.Set, at(16, 43)));
+            var summer = Sun.On(new DateTime(2026, 6, 21), toronto, eastern);
+            yes("longest day in Toronto is 5:36 to 21:03 on summer time", near(summer.Rise, at(5, 36)) && near(summer.Set, at(21, 3)));
+            yes("the clock change moves the sunrise by an hour", near(Sun.On(new DateTime(2026, 3, 8), toronto, eastern).Rise - Sun.On(new DateTime(2026, 3, 7), toronto, eastern).Rise, 58));
+            yes("north of the Arctic Circle the sun stays up in June", Sun.On(new DateTime(2026, 6, 21), tromso, TimeZoneInfo.Utc).AlwaysUp && Sun.Daylight(new DateTime(2026, 6, 21, 1, 0, 0), tromso) == 1);
+            yes("and stays down in December", Sun.On(new DateTime(2026, 12, 21), tromso, TimeZoneInfo.Utc).AlwaysDown && Sun.Daylight(new DateTime(2026, 12, 21, 12, 0, 0), tromso) == 0);
+            yes("the south has its long days in December", Sun.On(new DateTime(2026, 12, 21), Cities.Find("Ushuaia, Argentina"), TimeZoneInfo.Utc).Rise != Sun.On(new DateTime(2026, 6, 21), Cities.Find("Ushuaia, Argentina"), TimeZoneInfo.Utc).Rise);
+
+            Func<string, double, string> guess = (code, hours) => Cities.Guess(code, TimeSpan.FromHours(hours)).ToString();
+            yes("guesses the city from the region and the time zone", guess("CA", -5) == "Toronto, Canada" && guess("CA", -8) == "Vancouver, Canada" && guess("US", -6) == "Chicago, United States" && guess("US", -8) == "Los Angeles, United States" && guess("ES", 1) == "Madrid, Spain" && guess("FR", 1) == "Paris, France" && guess("IR", 3.5) == "Tehran, Iran" && guess("CA", -6) == "Winnipeg, Canada" && guess("RU", 3) == "Moscow, Russia" && guess("AU", 8) == "Perth, Australia" && guess("BR", -3) == "Sao Paulo, Brazil");
+            Func<string, string, string> away = (code, zone) => { var z = TimeZoneInfo.FindSystemTimeZoneById(zone); return Cities.Guess(code, z.BaseUtcOffset, z.DisplayName).ToString(); };
+            Console.WriteLine("away: " + string.Join(" | ", away("US", "India Standard Time"), away("GB", "India Standard Time"), away("US", "Iran Standard Time"), away("US", "Tokyo Standard Time"), away("US", "W. Europe Standard Time"), away("GB", "AUS Eastern Standard Time")));
+            yes("a region that does not fit the time zone is not used", away("US", "India Standard Time").EndsWith("India") && away("GB", "India Standard Time").EndsWith("India") && away("US", "Iran Standard Time") == "Tehran, Iran" && away("US", "Tokyo Standard Time").EndsWith("Japan") && away("GB", "AUS Eastern Standard Time").EndsWith("Australia"));
+            yes("a guess is never far from the time zone", TimeZoneInfo.GetSystemTimeZones().Where(z => z.BaseUtcOffset.TotalHours > -12 && z.BaseUtcOffset.TotalHours <= 12).All(z => new[] { "US", "GB", "FR", "RU", "ZZ" }.All(c => Math.Abs(Cities.Guess(c, z.BaseUtcOffset, z.DisplayName).Lon - z.BaseUtcOffset.TotalHours * 15) <= 30)));
+            yes("an unknown region still gets a city", Cities.Guess("ZZ", TimeSpan.FromHours(3)) != null);
+
+            Func<double, int, int, float> light = (now, day, night) => Auto.Daylight(now, day, night);
+            yes("a short day never jumps", Enumerable.Range(0, 1440).All(m => Math.Abs(light(m, 700, 730) - light((m + 1) % 1440, 700, 730)) < 0.03) && light(730, 700, 730) == 0.5f);
+            yes("a short night never jumps", Enumerable.Range(0, 1440).All(m => Math.Abs(light(m, 30, 10) - light((m + 1) % 1440, 30, 10)) < 0.03) && light(30, 30, 10) > 0.6f);
+            foreach (var c in new[] { toronto, tromso, Cities.Find("Suva, Fiji"), Cities.Find("Sydney, Australia") })
+            {
+                float before = Sun.Daylight(new DateTime(2026, 1, 1), c), jump = 0;
+                for (var t = new DateTime(2026, 1, 1); t.Year == 2026; t = t.AddMinutes(5))
+                {
+                    float now = Sun.Daylight(t, c);
+                    if (!TimeZoneInfo.Local.IsInvalidTime(t) && t.TimeOfDay.TotalHours > 0.1) jump = Math.Max(jump, Math.Abs(now - before));
+                    before = now;
+                }
+                yes("a year in " + c.Name + " fades without a jump", jump < 0.2f);
+            }
+
+            Settings.Auto = false;
+            yes("set times are the default", !Settings.BySun);
+            using (var engine = Fake(Screen("a", "DELL", true, 40)))
+            using (var auto = new Auto(engine))
+            using (var hotkeys = new Hotkeys())
+            using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 1920, 1080), 1))
+            {
+                window.Show();
+                window.Open(SettingsWindow.BrightnessPage);
+                Func<string, object> part = field => typeof(SettingsWindow).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(window);
+                var box = (CityBox)part("city");
+                var times = (List<Stepper>)part("times");
+                var bySun = (Segment)part("bySun");
+                yes("choices rest while auto is off", !bySun.Enabled && !box.Visible && times.All(t => !t.Enabled));
+                Settings.Auto = true;
+                yes("the window follows auto from elsewhere", bySun.Enabled && times.All(t => t.Enabled) && times[0].Value == Settings.Day && !box.Visible);
+                bySun.Checked = true;
+                yes("sunrise mode shows a city and locks the times", Settings.BySun && box.Visible && times.All(t => !t.Enabled) && box.SelectedItem == Cities.Guess());
+                Settings.City = toronto;
+                var today = Sun.On(DateTime.Today, toronto, TimeZoneInfo.Local);
+                yes("the times of today are shown", box.SelectedItem == toronto && times[0].Value == today.Rise && times[1].Value == today.Set);
+                yes("auto brightness uses them", auto.Now() == Sun.Daylight(DateTime.Now, toronto));
+                var press = typeof(CityBox).GetMethod("OnKeyPress", BindingFlags.NonPublic | BindingFlags.Instance);
+                foreach (char k in "tehr") press.Invoke(box, new object[] { new KeyPressEventArgs(k) });
+                yes("a half typed name is not saved yet", Settings.City == toronto);
+                Action settle = () => typeof(CityBox).GetMethod("Report", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(box, null);
+                settle();
+                yes("typing finds a city", Settings.City.ToString() == "Tehran, Iran");
+                yes("a screen reader hears the box", box.AccessibilityObject.Name == "Closest city" && box.AccessibilityObject.Value == "Tehran, Iran");
+                box.SelectedItem = tromso;
+                settle();
+                yes("a day without a sunrise is said", times[0].Value < 0 == (Sun.On(DateTime.Today, tromso, TimeZoneInfo.Local).AlwaysUp || Sun.On(DateTime.Today, tromso, TimeZoneInfo.Local).AlwaysDown) && times[0].Say(-1) == "Light all day" && times[0].Say(-2) == "Dark all day");
+                ((Segment)part("byClock")).Checked = true;
+                yes("set times come back as they were", !Settings.BySun && times[0].Value == Settings.Day && times[0].Enabled && !box.Visible);
+                window.Close();
+            }
+            Settings.Auto = false;
         }
 
         // Pictures draw controls in another order than a real window, so they do not show what lies on top.
