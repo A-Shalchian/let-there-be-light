@@ -83,6 +83,19 @@ namespace LetThereBeLight
             var now = levels.Keys.Select(id => spots[id]).ToList();
             return Follow(levels, Math.Max(-now.Max(), Math.Min(100 - now.Min(), by)));
         }
+
+        public static int Middle(IEnumerable<int> levels) => (int)Math.Floor(levels.Average() + 0.5);
+
+        public Dictionary<string, int> MoveTo(Dictionary<string, int> levels, int middle)
+        {
+            if (levels.Count == 0) return levels;
+            Check(levels);
+            var now = levels.Keys.Select(id => spots[id]).ToList();
+            int least = -now.Max(), most = 100 - now.Min();
+            int by = middle <= 0 ? least : middle >= 100 ? most
+                : Enumerable.Range(least, most - least + 1).OrderBy(Math.Abs).First(shift => Middle(now.Select(spot => Inside(spot + shift))) == middle);
+            return Follow(levels, by);
+        }
     }
 
     sealed class WriteQueue

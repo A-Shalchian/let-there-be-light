@@ -1682,7 +1682,7 @@ namespace LetThereBeLight
                 flyout.NudgeAll(5);
                 yes("the wheel and shortcuts skip a hidden screen", level("a") == 45 && level("b") == 65 && level("tv") == 20);
                 flyout.Apply(0, 70);
-                yes("all skips a hidden screen", level("a") == 70 && level("b") == 70 && level("tv") == 20);
+                yes("all skips a hidden screen", level("a") == 60 && level("b") == 80 && level("tv") == 20);
 
                 foreach (string id in new[] { "a", "b", "tv" }) Settings.SetLevels(id, 90, 90);
                 Settings.Auto = true;
@@ -2188,7 +2188,7 @@ namespace LetThereBeLight
                 yes("a wrong level is ignored", level("a") == 45);
                 voice.GetChild(0).Select(AccessibleSelection.TakeFocus);
                 press(Keys.D5);
-                yes("the first slider moves every screen", at() == "All screens" && level("a") == 50 && level("p") == 50);
+                yes("the first slider moves every screen", at() == "All screens" && voice.GetFocused().Value == "50%" && level("a") == 42 && level("p") == 57);
 
                 for (int i = 0; i < 4; i++) press(Keys.Tab);
                 yes("on retry before the screen comes back", at() == "Retry");
@@ -2262,6 +2262,30 @@ namespace LetThereBeLight
                 flyout.Sync(true);
                 nudge(5, 1);
                 yes("without screens nothing happens", now() == "");
+
+                Fake(engine, Screen("a", "DELL", true, 30), Screen("b", "LG", true, 51));
+                flyout.Sync(true);
+                bool follows = true;
+                foreach (int to in Enumerable.Range(0, 101).Concat(Enumerable.Range(0, 101).Reverse()).Concat(new[] { 100, 0, 73, 41 }))
+                {
+                    flyout.Apply(0, to);
+                    follows &= flyout.Level == to;
+                    flyout.Sync();
+                    follows &= flyout.Level == to;
+                }
+                yes("the all slider stays under the pointer", follows);
+                yes("the all slider keeps the difference", now() == "30 51");
+                flyout.Apply(0, 0);
+                yes("the all slider reaches 0 on every screen", now() == "0 0");
+                flyout.Apply(0, 100);
+                yes("and 100", now() == "100 100");
+                flyout.Apply(0, 41);
+                yes("and brings the difference back", now() == "30 51");
+                flyout.Change("b", 40, false);
+                flyout.Apply(0, 45);
+                yes("one screen moved alone makes a new difference for the all slider", now() == "40 50");
+                flyout.Change(null, 40, false);
+                yes("a typed level still sets every screen the same", now() == "40 40");
 
                 var panel = Screen("p", "Laptop", true, 60, true);
                 panel.Raw = 60;

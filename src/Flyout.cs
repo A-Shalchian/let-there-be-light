@@ -79,7 +79,7 @@ namespace LetThereBeLight
             hidden = all.Count == 0 && engine.Snapshot().Count > 0;
             Notice = Screens.Missing(missing, looking);
             items.Clear();
-            if (displays.Count > 1) items.Add(new Item { Id = "*", Name = "All", Kind = Kind.All, Value = (int)Math.Round(displays.Average(d => d.Value)) });
+            if (displays.Count > 1) items.Add(new Item { Id = "*", Name = "All", Kind = Kind.All, Value = Spread.Middle(displays.Select(d => d.Value)) });
             foreach (var d in displays) items.Add(new Item { Id = d.Id, Name = Screens.NameOf(d), Kind = d.Internal ? Kind.Laptop : Kind.Monitor, Value = d.Value });
             foreach (var i in items) i.Shown = shown.TryGetValue(i.Id, out float was) ? was : i.Value;
             bool same = before.SequenceEqual(Stops());
@@ -217,10 +217,11 @@ namespace LetThereBeLight
         {
             if (index < 0 || index >= items.Count) return;
             value = Math.Max(0, Math.Min(100, value));
-            Put(items[index].Kind == Kind.All ? Monitors.ToDictionary(i => i.Id, i => value) : new Dictionary<string, int> { { items[index].Id, value } });
+            Put(items[index].Kind == Kind.All ? engine.Spread.MoveTo(Levels, value) : new Dictionary<string, int> { { items[index].Id, value } });
         }
 
         IEnumerable<Item> Monitors => items.Where(i => i.Kind != Kind.All);
+        Dictionary<string, int> Levels => Monitors.ToDictionary(i => i.Id, i => i.Value);
 
         void Put(Dictionary<string, int> levels)
         {
@@ -232,7 +233,7 @@ namespace LetThereBeLight
                 engine.Set(i.Id, i.Value);
                 auto.Learn(i.Id, i.Value);
             }
-            if (items[0].Kind == Kind.All) items[0].Value = (int)Math.Round(Monitors.Average(i => i.Value));
+            if (items[0].Kind == Kind.All) items[0].Value = Spread.Middle(Monitors.Select(i => i.Value));
             if (!Visible) return;
             for (int i = 0; i < items.Count; i++) if (items[i].Value != before[i]) Say(AccessibleEvents.ValueChange, i);
             frames.Start();
@@ -242,7 +243,8 @@ namespace LetThereBeLight
         {
             int index = id == null ? 0 : items.FindIndex(i => i.Id == id);
             if (index < 0 || index >= items.Count) return false;
-            if (!by) Apply(index, value);
+            if (!by && id == null) Put(Monitors.ToDictionary(i => i.Id, i => value));
+            else if (!by) Apply(index, value);
             else if (id == null) NudgeAll(value);
             else Apply(index, items[index].Value + value);
             return true;
@@ -262,7 +264,7 @@ namespace LetThereBeLight
             if (items[focus].Kind == Kind.All) NudgeAll(by); else Apply(focus, items[focus].Value + by);
         }
 
-        public void NudgeAll(int by) => Put(engine.Spread.Move(Monitors.ToDictionary(i => i.Id, i => i.Value), by));
+        public void NudgeAll(int by) => Put(engine.Spread.Move(Levels, by));
 
         void Drag(PointF p, bool first)
         {
