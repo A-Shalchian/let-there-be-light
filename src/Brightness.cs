@@ -209,7 +209,7 @@ namespace LetThereBeLight
             }
         }
 
-        public bool Heard(string id, int level)
+        public bool Heard(string id, int level, bool byUser)
         {
             lock (gate)
             {
@@ -217,7 +217,8 @@ namespace LetThereBeLight
                 if (d == null || pending.Holds(id)) return false;
                 d.Raw = (uint)level;
                 d.Value = LimitsOf(id).ToSlider(d.Raw, 100, d.Value);
-                if (known.TryGetValue(id, out var last))
+                if (byUser) returning.Remove(id);
+                if (!returning.Contains(id) && known.TryGetValue(id, out var last))
                 {
                     last.Raw = d.Raw;
                     last.Value = d.Value;
@@ -258,7 +259,7 @@ namespace LetThereBeLight
             }
         }
 
-        void Expect() => returning.UnionWith(known.Where(k => !k.Value.Internal).Select(k => k.Key));
+        void Expect() => returning.UnionWith(known.Keys);
 
         public void Woke()
         {
@@ -416,7 +417,7 @@ namespace LetThereBeLight
             lock (gate)
             {
                 if (!returning.Contains(d.Id)) return true;
-                ours = putBack && !d.Internal && d.Max == last.Max && !leave.Contains(d.Id) && !pending.Holds(d.Id);
+                ours = putBack && d.Max == last.Max && !leave.Contains(d.Id) && !pending.Holds(d.Id);
                 if (ours && asleep) return false;
                 if (!ours || kept) returning.Remove(d.Id);
             }

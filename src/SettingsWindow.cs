@@ -183,7 +183,7 @@ namespace LetThereBeLight
             ShowTrouble();
 
             Option("Brightness keys move every screen", "The brightness keys on a laptop change your monitors by the same amount.", 294, Settings.BrightnessKeys, v => Settings.BrightnessKeys = v);
-            Option("Put levels back after sleep", "For monitors that forget their level after sleep or a cable change. Auto brightness does this by itself.", 358, Settings.PutBack, v => Settings.PutBack = v);
+            Option("Put levels back after sleep", "For screens that forget their level after sleep or a cable change. Auto brightness does this by itself.", 358, Settings.PutBack, v => Settings.PutBack = v);
         }
 
         void ShowTimes()

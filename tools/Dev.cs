@@ -1044,8 +1044,42 @@ namespace LetThereBeLight
                 bench.Start();
                 bench.Hardware.Panel["LAPTOP"] = 90;
                 bench.Engine.Woke();
-                check("the laptop screen is left to windows", bench.Wait(() => bench.Value("LAPTOP") == 90) ? bench.Hardware.Writes.Count : -1, 0);
+                check("the laptop screen gets its level back after sleep", bench.Wait(() => bench.Hardware.Panel["LAPTOP"] == 50) ? 50 : bench.Hardware.Panel["LAPTOP"], 50);
+                bench.Scan();
+                check("the laptop slider shows it", bench.Value("LAPTOP"), 50);
+                check("the laptop screen is written once", bench.Hardware.Writes.Count, 1);
+                bench.Hardware.Panel["LAPTOP"] = 80;
+                bench.Scan();
+                check("a later laptop change is not undone", bench.Hardware.Panel["LAPTOP"], 80);
+
+                bench.Engine.Slept();
+                bench.Engine.Heard("LAPTOP", 15, false);
+                bench.Hardware.Panel["LAPTOP"] = 15;
+                bench.Engine.Woke();
+                check("a level windows picks while waking is not kept", bench.Wait(() => bench.Hardware.Panel["LAPTOP"] == 80) ? 80 : bench.Hardware.Panel["LAPTOP"], 80);
+                bench.Wait(() => bench.Value("LAPTOP") == 80);
+
+                int writes = bench.Hardware.Writes.Count, scans = bench.Hardware.Scans;
+                bench.Engine.Slept();
+                bench.Hardware.Panel["LAPTOP"] = 15;
+                bench.Engine.Woke();
+                bench.Hardware.Panel["LAPTOP"] = 25;
+                bench.Engine.Heard("LAPTOP", 25, true);
+                bench.Wait(() => bench.Hardware.Scans > scans);
+                bench.Scan();
+                check("a laptop key press after waking wins", bench.Hardware.Panel["LAPTOP"], 25);
+                check("and nothing is written then", bench.Hardware.Writes.Count, writes);
             }
+            foreach (string why in new[] { "off", "hidden" })
+                using (var bench = new Bench("LAPTOP"))
+                {
+                    bench.Engine.PutBack(why != "off", new HashSet<string>(why == "hidden" ? new[] { "LAPTOP" } : new string[0]));
+                    bench.Hardware.Panel["LAPTOP"] = 50;
+                    bench.Start();
+                    bench.Hardware.Panel["LAPTOP"] = 90;
+                    bench.Engine.Woke();
+                    check("the laptop screen is left to windows when " + why, bench.Wait(() => bench.Value("LAPTOP") == 90) ? bench.Hardware.Writes.Count : -1, 0);
+                }
             using (var bench = new Bench("A"))
             {
                 var hardware = bench.Hardware;
@@ -1762,11 +1796,13 @@ namespace LetThereBeLight
                 yes("with limits the others move as far as the laptop slider", level("p") == 70 && level("a") == 80);
 
                 Settings.BrightnessKeys = false;
-                yes("the switch turns it off", !keys.Find());
+                yes("the laptop keys are still heard for the level after sleep", keys.Find());
                 keys.Hear("p", 10, 30000);
                 keys.Pass(30300);
-                yes("nothing follows while it is off", level("a") == 80);
-                Settings.BrightnessKeys = true;
+                yes("nothing follows while the switch is off", level("p") == 20 && level("a") == 80);
+                Settings.PutBack = false;
+                yes("nothing listens when both switches are off", !keys.Find());
+                Settings.BrightnessKeys = Settings.PutBack = true;
             }
             using (var engine = Fake(Screen("a", "DELL", true, 40), Screen("p", "Laptop", false, 0, true)))
             using (var auto = new Auto(engine))

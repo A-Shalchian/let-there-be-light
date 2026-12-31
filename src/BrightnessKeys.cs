@@ -43,13 +43,16 @@ namespace LetThereBeLight
             }
         }
 
-        public bool Heard(int to, long at)
+        public bool Heard(int to, long at) => Heard(to, at, out _);
+
+        public bool Heard(int to, long at, out bool byUser)
         {
             lock (gate)
             {
                 wrote.RemoveAll(w => at - w.At > Own);
                 bool own = wrote.Count > 0 && to >= wrote.Min(w => w.Level) - Snap && to <= wrote.Max(w => w.Level) + Snap;
-                heard.Add(new Change { At = at, Level = to, ByUser = !own && !dark && at >= calm });
+                byUser = !own && !dark && at >= calm;
+                heard.Add(new Change { At = at, Level = to, ByUser = byUser });
                 return !own && !dark;
             }
         }
@@ -124,7 +127,7 @@ namespace LetThereBeLight
         {
             string id = null;
             int level = 0;
-            if (Settings.BrightnessKeys) engine.Panel(out id, out level);
+            if (Settings.BrightnessKeys || Settings.PutBack) engine.Panel(out id, out level);
             if (id != null) filter.Settle(level, id != panel);
             panel = id;
             return id != null;
@@ -132,13 +135,13 @@ namespace LetThereBeLight
 
         internal void Hear(string id, int level, long at)
         {
-            if (id == panel && filter.Heard(level, at) && engine.Heard(id, level)) Moved?.Invoke();
+            if (id == panel && filter.Heard(level, at, out bool byUser) && engine.Heard(id, level, byUser)) Moved?.Invoke();
         }
 
         internal void Pass(long now)
         {
             string id = panel;
-            if (id == null || !filter.Pass(now, raw => engine.SliderOf(id, raw), out int by)) return;
+            if (id == null || !filter.Pass(now, raw => engine.SliderOf(id, raw), out int by) || !Settings.BrightnessKeys) return;
             foreach (var d in engine.Snapshot().Where(d => d.Ok && !Settings.Hidden(d.Id)))
             {
                 int value = d.Internal ? d.Value : Math.Max(0, Math.Min(100, d.Value + by));
