@@ -2424,10 +2424,22 @@ namespace LetThereBeLight
                         var over = (from a in seen from b in seen where a.Parent == b.Parent && seen.IndexOf(a) < seen.IndexOf(b) && a.Bounds.IntersectsWith(b.Bounds) select a.GetType().Name + " \"" + a.Text + "\" " + a.Bounds + " and " + b.GetType().Name + " \"" + b.Text + "\" " + b.Bounds).ToList();
                         foreach (string pair in over) Console.WriteLine("overlap: " + pair);
                         yes("nothing overlaps on " + SettingsWindow.Tabs[page] + " at " + scale * 100, seen.Count > 10 && over.Count == 0);
+                        var cut = seen.OfType<Words>().Where(w => TooLong(w)).ToList();
+                        foreach (var w in cut) Console.WriteLine("cut off: " + w.Text);
+                        yes("no line is cut off on " + SettingsWindow.Tabs[page] + " at " + scale * 100, cut.Count == 0);
                     }
                     window.Close();
                 }
             Settings.Shortcuts = false;
+        }
+
+        static bool TooLong(Words w)
+        {
+            using (var g = w.CreateGraphics())
+            {
+                D.Quality(g);
+                return g.MeasureString(w.Text, D.F(w.Strong ? "Segoe UI Semibold" : "Segoe UI", w.Px), 9999, StringFormat.GenericTypographic).Width > w.Width;
+            }
         }
 
         static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));
