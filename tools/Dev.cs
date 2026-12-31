@@ -41,6 +41,7 @@ namespace LetThereBeLight
                 case "levelbar": BarSheet(args[1]); return 0;
                 case "selftest": return SelfTest();
                 case "autotest": return AutoTest();
+                case "crash": return Crash(args[1]);
                 case "helper": return Helper(args[1] == "stubborn");
             }
             return 2;
@@ -563,6 +564,7 @@ namespace LetThereBeLight
             TestWake(yes);
             TestAutoAfterWake(yes);
             TestFirstAuto(yes);
+            TestCrashes(yes);
             TestReport(yes);
             TestKeyboard(yes);
             TestPanelKeys(yes);
@@ -2189,6 +2191,83 @@ namespace LetThereBeLight
                 yes("a screen with saved levels still gets its level", engine.Snapshot()[0].Value == 60);
             }
             Settings.Auto = false;
+        }
+
+        static int Crash(string folder)
+        {
+            const uint noErrorWindows = 3;
+            SetErrorMode(noErrorWindows);
+            Settings.Use(folder);
+            Crashes.Watch();
+            var thread = new Thread(() => throw new InvalidOperationException("broke in the background"));
+            thread.Start();
+            thread.Join();
+            return 0;
+        }
+
+        [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
+
+        static Exception Thrown(string message, Exception inner = null)
+        {
+            try { throw new InvalidOperationException(message, inner); } catch (InvalidOperationException e) { return e; }
+        }
+
+        static void TestCrashes(Action<string, bool> yes)
+        {
+            string usual = Settings.Folder, folder = Path.Combine(usual, "crash check"), file = Path.Combine(folder, Crashes.FileName);
+            Settings.Use(folder);
+            yes("no crash means nothing in the report", Crashes.Read().Count == 0 && Report.LastCrashes(Crashes.Read()) == "");
+            for (int i = 1; i <= 7; i++) Crashes.Note(Thrown("number " + i));
+            var kept = Crashes.Read();
+            yes("the last five crashes are kept, newest first", kept.Count == 5 && kept[0].Contains("number 7") && kept[4].Contains("number 3"));
+            yes("a crash has its time, version and place in the code", kept[0].StartsWith(DateTime.Now.ToString("yyyy-MM-dd ", System.Globalization.CultureInfo.InvariantCulture)) && kept[0].Contains(", version ") && kept[0].Contains("Dev.Thrown"));
+
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var leaks = new[]
+            {
+                "Could not find '" + home + "\\Secret folder\\Private file.txt' at all", "No access to C:\\Users\\Secret person\\Private",
+                "Could not load file:///C:/Users/Secret person/Private.dll", "Bad screen DISPLAY\\GSM5B09\\5&2F1A&0&UID43SERIAL77", "Bad serial SERIAL77 or 12345678",
+                "Hello " + Environment.UserName + " on " + Environment.MachineName + ".", "two\r\n\r\nlines \\\\server\\Secret share\\Private"
+            };
+            foreach (string leak in leaks) Crashes.Note(Thrown("outside", Thrown(leak)));
+            string text = string.Join("\n", leaks.Select(l => Crashes.Describe(Thrown("outside", Thrown(l)), DateTime.Now))) + File.ReadAllText(file) + Report.Make(new List<Display>());
+            foreach (string secret in new[] { "Secret", "Private", "GSM5B09", "SERIAL77", "12345678", "\\", "C:/" })
+                yes("a crash leaves out private data", text.IndexOf(secret, StringComparison.OrdinalIgnoreCase) < 0);
+            foreach (string name in new[] { Environment.UserName, Environment.MachineName })
+                yes("a crash leaves out the names of the user and the computer", Crashes.Clean("Hello " + name + ".") == "Hello [left out].");
+            yes("a crash says what caused it", text.Contains("Caused by System.InvalidOperationException"));
+            yes("a line break in the error does not split a crash", Crashes.Read().Count == 5);
+            yes("an error code stays", Crashes.Clean("Failed (0x80070005)") == "Failed (0x80070005)");
+            yes("the report has the crashes", Report.Make(new List<Display>()).Contains("Last crashes, newest first\r\n" + Crashes.Read()[0]));
+
+            var ask = Crashes.Ask;
+            int asked = 0;
+            Crashes.Ask = e => { asked++; return DialogResult.Cancel; };
+            Crashes.OnWindowError(null, new ThreadExceptionEventArgs(Thrown("broke in a window")));
+            Crashes.Ask = ask;
+            yes("an error in a window is kept and the user is still asked", asked == 1 && Crashes.Read()[0].Contains("broke in a window"));
+
+            using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Crashes.Note(Thrown("locked"));
+                yes("a locked crash file does no harm", Crashes.Read().Count == 0);
+            }
+
+            var start = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "crash \"" + folder + "\"") { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true };
+            using (var child = Process.Start(start))
+            {
+                child.ErrorDataReceived += (s, e) => { };
+                child.BeginErrorReadLine();
+                bool ended = child.WaitForExit(20000);
+                if (!ended) child.Kill();
+                yes("a crash in the background is kept", ended && child.ExitCode != 0 && Crashes.Read().FirstOrDefault()?.Contains("broke in the background") == true);
+            }
+
+            Settings.Look = "dark";
+            yes("the check has files to remove", File.Exists(file) && File.Exists(Path.Combine(folder, "settings.ini")));
+            Settings.Erase();
+            yes("uninstall removes the crashes and the settings", !Directory.Exists(folder));
+            Settings.Use(usual);
         }
 
         static void TestReport(Action<string, bool> yes)

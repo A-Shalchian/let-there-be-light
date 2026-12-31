@@ -33,6 +33,7 @@ namespace LetThereBeLight
             using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, Running.QuitEvent))
             {
                 if (!first) { AllowSetForegroundWindow(-1); show.Set(); return 0; }
+                Crashes.Watch();
                 using (var tray = new Tray(!args.Contains("--tray")))
                 {
                     if (args.Contains("--pin")) Pin.WhenReady(Application.ExecutablePath, true);
@@ -332,8 +333,7 @@ namespace LetThereBeLight
             Settings.AtLogin = false;
             Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LetThereBeLight", false);
             Files.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Let There Be Light.lnk"));
-            foreach (var name in new[] { "settings.ini", "design.txt" }) Files.Delete(Path.Combine(Settings.Folder, name));
-            Files.Delete(Settings.Folder);
+            Settings.Erase();
             if (!silent) MessageBox.Show("Let There Be Light is removed.", "Let There Be Light");
             Files.DeleteLater(Application.ExecutablePath);
             return 0;

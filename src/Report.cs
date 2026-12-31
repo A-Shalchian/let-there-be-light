@@ -11,7 +11,7 @@ namespace LetThereBeLight
     static class Report
     {
         public static string Make(List<Display> screens) =>
-            Write(Assembly.GetExecutingAssembly().GetName().Version.ToString(), Windows(), Graphics(), screens);
+            Write(Assembly.GetExecutingAssembly().GetName().Version.ToString(), Windows(), Graphics(), screens) + LastCrashes(Crashes.Read());
 
         public static string Write(string app, string windows, List<string> graphics, List<Display> screens)
         {
@@ -29,6 +29,9 @@ namespace LetThereBeLight
             }
             return text.ToString();
         }
+
+        internal static string LastCrashes(List<string> crashes) =>
+            crashes.Count == 0 ? "" : "\r\nLast crashes, newest first\r\n" + string.Join("\r\n\r\n", crashes) + "\r\n";
 
         static string Windows()
         {

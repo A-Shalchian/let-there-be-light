@@ -27,6 +27,12 @@ namespace LetThereBeLight
             dirty = false;
         }
 
+        public static void Erase()
+        {
+            foreach (var name in new[] { "settings.ini", "design.txt", Crashes.FileName }) Files.Delete(Path.Combine(Folder, name));
+            Files.Delete(Folder);
+        }
+
         static Dictionary<string, string> Load()
         {
             var map = new Dictionary<string, string>();

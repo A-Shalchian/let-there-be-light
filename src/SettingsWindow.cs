@@ -251,7 +251,7 @@ namespace LetThereBeLight
             var copy = new Push { Text = "Copy report", Bounds = R(Left0 + 170, 484, 130, 32), Px = P(13) };
             copy.Click += (o, e) => CopyReport(copy);
             into.Controls.Add(copy);
-            into.Controls.Add(new Words { Text = "Facts about your screens, graphics driver and Windows. Nothing is sent.", Px = P(12), Bounds = R(Left0 + 314, 491, 396, 18) });
+            into.Controls.Add(new Words { Text = "Your screens, graphics driver, Windows and last crashes. Nothing is sent.", Px = P(12), Bounds = R(Left0 + 314, 491, 396, 18) });
             ShowScreens();
         }
 
