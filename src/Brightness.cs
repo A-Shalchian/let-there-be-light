@@ -54,6 +54,37 @@ namespace LetThereBeLight
         }
     }
 
+    // Remembers where each screen would be if a slider could go past its ends, so the difference comes back after 0% or 100%.
+    sealed class Spread
+    {
+        readonly Dictionary<string, int> spots = new Dictionary<string, int>();
+
+        static int Inside(int spot) => Math.Max(0, Math.Min(100, spot));
+
+        // A screen that is not where it was left was moved alone, and that is the new difference.
+        void Check(Dictionary<string, int> levels)
+        {
+            if (levels.Any(l => spots.TryGetValue(l.Key, out int spot) && Inside(spot) != l.Value)) spots.Clear();
+            foreach (var l in levels) if (!spots.ContainsKey(l.Key)) spots[l.Key] = l.Value;
+        }
+
+        public Dictionary<string, int> Follow(Dictionary<string, int> levels, int by)
+        {
+            Check(levels);
+            return levels.Keys.ToList().ToDictionary(id => id, id => Inside(spots[id] += by));
+        }
+
+        public void Put(string id, int level) => spots[id] = level;
+
+        public Dictionary<string, int> Move(Dictionary<string, int> levels, int by)
+        {
+            if (levels.Count == 0) return levels;
+            Check(levels);
+            var now = levels.Keys.Select(id => spots[id]).ToList();
+            return Follow(levels, Math.Max(-now.Max(), Math.Min(100 - now.Min(), by)));
+        }
+    }
+
     sealed class WriteQueue
     {
         readonly Dictionary<string, int> values = new Dictionary<string, int>();
@@ -108,6 +139,7 @@ namespace LetThereBeLight
         volatile bool wantRefresh = true;
         long lastRefresh = -100000;
 
+        public readonly Spread Spread = new Spread();
         public event Action Changed;
         public event Action<string> WriteFailed, Forgot;
         public event Action<string, int> PanelWritten;

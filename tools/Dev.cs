@@ -444,6 +444,7 @@ namespace LetThereBeLight
             TestReport(yes);
             TestKeyboard(yes);
             TestPanelKeys(yes);
+            TestDifference(yes);
             TestCommands(yes);
             TestSun(yes);
             TestLayout(yes);
@@ -1838,7 +1839,7 @@ namespace LetThereBeLight
                 Settings.Hide("p", true);
                 keys.Hear("p", 50, 11000);
                 keys.Pass(11300);
-                yes("keys of a hidden laptop screen still move the others", level("a") == 40 && level("b") == 90);
+                yes("keys of a hidden laptop screen still move the others", level("a") == 40 && level("b") == 95);
                 Settings.Hide("p", false);
 
                 foreach (string id in new[] { "p", "a", "b" }) Settings.SetLevels(id, 60, 60);
@@ -2209,6 +2210,80 @@ namespace LetThereBeLight
                 yes("a click on auto leaves the arrows on the slider", Settings.Auto && at() == "DELL" && press(Keys.Up) && level("a") == 50);
                 Settings.Auto = false;
                 yes("escape closes", press(Keys.Escape) && !flyout.Visible);
+            }
+        }
+
+        static void TestDifference(Action<string, bool> yes)
+        {
+            Settings.Auto = false;
+            using (var engine = Fake(Screen("a", "DELL", true, 30), Screen("b", "LG", true, 50)))
+            using (var auto = new Auto(engine))
+            using (var keys = new BrightnessKeys(engine, auto, a => a()))
+            using (var flyout = new Flyout(engine, auto))
+            {
+                Func<string> now = () => string.Join(" ", engine.Snapshot().Select(d => d.Value));
+                Action<int, int> nudge = (by, times) => { for (int i = 0; i < times; i++) flyout.NudgeAll(by); };
+                flyout.Sync(true);
+                nudge(-5, 8);
+                yes("one screen waits at 0 for the other", now() == "0 10");
+                nudge(-5, 40);
+                yes("all screens reach 0", now() == "0 0");
+                nudge(5, 4);
+                yes("the brighter screen starts first, right away", now() == "0 20");
+                nudge(5, 6);
+                yes("the difference comes back after 0", now() == "30 50");
+                nudge(5, 60);
+                yes("all screens reach 100", now() == "100 100");
+                nudge(-5, 10);
+                yes("the difference comes back after 100", now() == "50 70");
+                nudge(-100, 1);
+                nudge(3, 1);
+                yes("one big step and a small one", now() == "0 3");
+                flyout.Change("a", 10, false);
+                nudge(5, 1);
+                yes("moving one screen alone makes a new difference", now() == "15 8");
+                nudge(-20, 1);
+                flyout.Change("a", 0, false);
+                nudge(20, 1);
+                yes("putting a screen where it already is changes nothing", now() == "20 13");
+                nudge(-100, 1);
+                Fake(engine, Screen("a", "DELL", true, 60), Screen("b", "LG", true, 20));
+                flyout.Sync(true);
+                nudge(10, 1);
+                yes("a level that changed elsewhere is where it starts", now() == "70 30");
+                nudge(-100, 1);
+                Fake(engine, Screen("a", "DELL", true, 0), Screen("b", "LG", true, 0), Screen("c", "TV", true, 25));
+                flyout.Sync(true);
+                nudge(5, 1);
+                yes("a new screen starts from its own level", now() == "5 0 30");
+                nudge(5, 8);
+                yes("and the others keep theirs", now() == "45 5 70");
+                Fake(engine);
+                flyout.Sync(true);
+                nudge(5, 1);
+                yes("without screens nothing happens", now() == "");
+
+                var panel = Screen("p", "Laptop", true, 60, true);
+                panel.Raw = 60;
+                Fake(engine, Screen("a", "DELL", true, 30), Screen("b", "LG", true, 90), panel);
+                keys.Find();
+                long time = 10000;
+                Action<int> press = level => { keys.Hear("p", level, time); keys.Pass(time + 300); time += 1000; };
+                press(10);
+                yes("the laptop keys stop one monitor at 0", now() == "0 40 10");
+                press(60);
+                yes("and bring its level back", now() == "30 90 60");
+                press(100);
+                press(60);
+                yes("the same at 100", now() == "30 90 60");
+
+                var spread = new Spread();
+                Func<int, int, Dictionary<string, int>> at = (a, p) => new Dictionary<string, int> { { "a", a }, { "p", p } };
+                spread.Move(at(30, 60), 0);
+                spread.Follow(new Dictionary<string, int> { { "a", 30 } }, -45);
+                spread.Put("p", 15);
+                var after = spread.Move(at(0, 15), 25);
+                yes("scrolling after the laptop keys knows the difference too", after["a"] == 10 && after["p"] == 40);
             }
         }
 

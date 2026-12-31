@@ -217,18 +217,22 @@ namespace LetThereBeLight
         {
             if (index < 0 || index >= items.Count) return;
             value = Math.Max(0, Math.Min(100, value));
+            Put(items[index].Kind == Kind.All ? Monitors.ToDictionary(i => i.Id, i => value) : new Dictionary<string, int> { { items[index].Id, value } });
+        }
+
+        IEnumerable<Item> Monitors => items.Where(i => i.Kind != Kind.All);
+
+        void Put(Dictionary<string, int> levels)
+        {
+            if (levels.Count == 0) return;
             var before = items.Select(i => i.Value).ToList();
-            items[index].Value = value;
-            if (items[index].Kind == Kind.All)
-                foreach (var i in items) i.Value = value;
-            foreach (var i in items)
+            foreach (var i in Monitors.Where(i => levels.ContainsKey(i.Id)))
             {
-                if (i.Kind == Kind.All || (index != 0 && i != items[index] && items[0].Kind == Kind.All)) continue;
+                i.Value = levels[i.Id];
                 engine.Set(i.Id, i.Value);
                 auto.Learn(i.Id, i.Value);
             }
-            var screens = items.Where(i => i.Kind != Kind.All).ToList();
-            if (items[0].Kind == Kind.All && index != 0) items[0].Value = (int)Math.Round(screens.Average(i => i.Value));
+            if (items[0].Kind == Kind.All) items[0].Value = (int)Math.Round(Monitors.Average(i => i.Value));
             if (!Visible) return;
             for (int i = 0; i < items.Count; i++) if (items[i].Value != before[i]) Say(AccessibleEvents.ValueChange, i);
             frames.Start();
@@ -258,10 +262,7 @@ namespace LetThereBeLight
             if (items[focus].Kind == Kind.All) NudgeAll(by); else Apply(focus, items[focus].Value + by);
         }
 
-        public void NudgeAll(int by)
-        {
-            foreach (var i in items.Where(i => i.Kind != Kind.All).ToList()) Apply(items.IndexOf(i), i.Value + by);
-        }
+        public void NudgeAll(int by) => Put(engine.Spread.Move(Monitors.ToDictionary(i => i.Id, i => i.Value), by));
 
         void Drag(PointF p, bool first)
         {

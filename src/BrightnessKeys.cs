@@ -144,9 +144,12 @@ namespace LetThereBeLight
         {
             string id = panel;
             if (id == null || !filter.Pass(now, raw => engine.SliderOf(id, raw), out int by) || !Settings.BrightnessKeys) return;
-            foreach (var d in engine.Snapshot().Where(d => d.Ok && !Settings.Hidden(d.Id)))
+            var screens = engine.Snapshot().Where(d => d.Ok && !Settings.Hidden(d.Id)).ToList();
+            var to = engine.Spread.Follow(screens.Where(d => !d.Internal).ToDictionary(d => d.Id, d => d.Value), by);
+            foreach (var d in screens)
             {
-                int value = d.Internal ? d.Value : Math.Max(0, Math.Min(100, d.Value + by));
+                int value = d.Internal ? d.Value : to[d.Id];
+                if (d.Id == id) engine.Spread.Put(id, value);
                 if (d.Internal ? d.Id != id : by == 0 || !engine.Set(d.Id, value)) continue;
                 auto.Learn(d.Id, value);
             }
