@@ -378,8 +378,10 @@ namespace LetThereBeLight
         bool SlideKey(Keys key)
         {
             int digit = key >= Keys.D0 && key <= Keys.D9 ? key - Keys.D0 : key >= Keys.NumPad0 && key <= Keys.NumPad9 ? key - Keys.NumPad0 : -1;
-            if (key == Keys.Right || key == Keys.Up) Nudge(5);
-            else if (key == Keys.Left || key == Keys.Down) Nudge(-5);
+            int arrow = (key & Keys.Shift) != 0 ? 1 : 5;
+            var plain = key & ~Keys.Shift;
+            if (plain == Keys.Right || plain == Keys.Up) Nudge(arrow);
+            else if (plain == Keys.Left || plain == Keys.Down) Nudge(-arrow);
             else if (key == Keys.PageUp) Nudge(20);
             else if (key == Keys.PageDown) Nudge(-20);
             else if (key == Keys.Home) Apply(focus, 0);

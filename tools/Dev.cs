@@ -2182,6 +2182,13 @@ namespace LetThereBeLight
                 yes("page down is 20 less", level("a") == 80);
                 press(Keys.Up);
                 yes("an arrow is 5 more", level("a") == 85 && level("p") == 60);
+                press(Keys.Shift | Keys.Right);
+                press(Keys.Shift | Keys.Up);
+                yes("shift and an arrow is 1 more", level("a") == 87 && level("p") == 60);
+                press(Keys.Shift | Keys.Left);
+                press(Keys.Shift | Keys.Down);
+                yes("shift and an arrow is 1 less", level("a") == 85);
+                yes("other keys with shift or ctrl do nothing", !press(Keys.Shift | Keys.End) && !press(Keys.Shift | Keys.D5) && !press(Keys.Control | Keys.Up) && !press(Keys.Control | Keys.Shift | Keys.Up) && level("a") == 85);
                 voice.GetFocused().Value = "45%";
                 yes("a screen reader can set a level", level("a") == 45);
                 voice.GetFocused().Value = "loud";
