@@ -2331,7 +2331,7 @@ namespace LetThereBeLight
         static void TestLevelBar(Action<string, bool> yes)
         {
             using (var form = new Form())
-            using (var bar = new LevelBar())
+            using (var bar = new LevelBar { GameOpen = () => false })
             {
                 form.Show();
                 form.Activate();
@@ -2354,6 +2354,9 @@ namespace LetThereBeLight
                 var watch = Stopwatch.StartNew();
                 while (bar.Handle != IntPtr.Zero && watch.ElapsedMilliseconds < 3000) { Application.DoEvents(); Thread.Sleep(10); }
                 yes("level bar goes away by itself", watch.ElapsedMilliseconds > 700 && watch.ElapsedMilliseconds < 2000);
+                bar.GameOpen = () => true;
+                bar.Show(40, Point.Empty);
+                yes("level bar stays away from a game", bar.Handle == IntPtr.Zero);
             }
         }
 

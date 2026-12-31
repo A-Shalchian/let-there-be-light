@@ -7,16 +7,17 @@ namespace LetThereBeLight
 {
     sealed class LevelBar : NativeWindow, IDisposable
     {
-        const int Wide = 248, High = 52;
+        const int Wide = 248, High = 52, ExclusiveFullScreen = 3;
         readonly Timer timer = new Timer { Interval = 1200 };
         Canvas canvas;
+
+        internal Func<bool> GameOpen = () => SHQueryUserNotificationState(out int state) == 0 && state == ExclusiveFullScreen;
 
         public LevelBar() => timer.Tick += (s, e) => Hide();
 
         public void Show(int? level, Point near)
         {
-            const int exclusiveFullScreen = 3;
-            if (SHQueryUserNotificationState(out int state) == 0 && state == exclusiveFullScreen) return;
+            if (GameOpen()) return;
             var screen = Screen.FromPoint(near);
             float scale = Flyout.ScaleOf(screen);
             var size = SizeAt(scale);
