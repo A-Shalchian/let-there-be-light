@@ -478,7 +478,7 @@ namespace LetThereBeLight
             queue.Put("a", 77);
             queue.Take(out string x, out int newest);
             check("only the newest value is sent", x == "a" ? newest : 77, 77);
-            var groups = new Action<Action<string, double, double>>[] { AddsUpWheelSteps, MakesPersianShortcut, StopsTheOldCopy, WaitsForLockedFile, RemovesEverything, KeepsLastValue, ReachesEveryScreen, KeepsSkippedScreen, KeepsLaptop, KeepsTrying, SurvivesBrokenScan, GivesUpOnRefusals, DropsDeadScreen, KeepsWriteOnlyScreen, KeepsLimits, PutsLevelsBack, LeavesLevelsAlone };
+            var groups = new Action<Action<string, double, double>>[] { AddsUpWheelSteps, MakesPersianShortcut, StopsTheOldCopy, WaitsForLockedFile, RemovesEverything, KeepsLastValue, ReachesEveryScreen, KeepsSkippedScreen, KeepsLaptop, KeepsTrying, SurvivesBrokenScan, GivesUpOnRefusals, DropsDeadScreen, KeepsWriteOnlyScreen, KeepsLimits, PutsLevelsBack, LeavesLevelsAlone, LeavesHiddenScreensAlone };
             Task.WaitAll(groups.Select(g => Task.Factory.StartNew(() => g(check), TaskCreationOptions.LongRunning)).ToArray());
             return bad;
         }
@@ -1031,7 +1031,7 @@ namespace LetThereBeLight
                     bench.Hardware.Level["A"] = 100;
                     int scans = bench.Hardware.Scans;
                     bench.Engine.Woke();
-                    bench.Wait(() => bench.Hardware.Scans > scans && bench.Value("A") == 100);
+                    bench.Wait(() => bench.Hardware.Scans > scans && (why == "hidden" || bench.Value("A") == 100));
                     check("nothing is put back when " + why, bench.Hardware.Writes.Count, 0);
                     bench.Engine.PutBack(true, new HashSet<string>());
                     bench.Scan();
@@ -1064,6 +1064,77 @@ namespace LetThereBeLight
                 hardware.Silent.Clear();
                 bench.Scan();
                 check("both ways of coming back make one write", hardware.Writes.Count, 1);
+            }
+        }
+
+        static void LeavesHiddenScreensAlone(Action<string, double, double> check)
+        {
+            var none = new HashSet<string>();
+            var onlyA = new HashSet<string> { "A" };
+            using (var bench = new Bench("A", "B"))
+            {
+                var hardware = bench.Hardware;
+                bench.Engine.PutBack(true, onlyA);
+                hardware.Silent.Add("A");
+                bench.Start();
+                int scans = hardware.Scans;
+                Thread.Sleep(600);
+                check("a hidden screen is not searched for again", hardware.Scans, scans);
+                bench.Engine.Slept();
+                bench.Engine.Woke();
+                bench.Wait(() => hardware.Scans > scans);
+                bench.Scan();
+                check("a hidden screen is asked nothing", hardware.Asked("A"), 0);
+                check("the other screen still works", bench.Value("B"), 70);
+                check("a hidden screen stays in the list", bench.Engine.Snapshot().Count(d => d.Id == "A" && d.Skipped), 1);
+                check("a hidden screen takes no level", bench.Engine.Set("A", 10) ? 1 : 0, 0);
+                hardware.Silent.Clear();
+                bench.Engine.PutBack(true, none);
+                check("a screen shown again is read at once", bench.Wait(() => bench.Value("A") == 70) ? 70 : -1, 70);
+                check("showing a screen writes nothing", hardware.Writes.Count, 0);
+
+                bench.Engine.PutBack(true, onlyA);
+                int asked = hardware.Asked("A");
+                bench.Engine.Limit("A", new Limits(0, 80), false);
+                bench.Engine.Slept();
+                hardware.Level["A"] = 100;
+                scans = hardware.Scans;
+                bench.Engine.Woke();
+                bench.Wait(() => hardware.Scans > scans);
+                bench.Scan();
+                check("hiding a screen stops the messages", hardware.Asked("A"), asked);
+                bench.Engine.Limit("A", Limits.None, false);
+                bench.Engine.PutBack(true, none);
+                check("a level changed while hidden is kept", bench.Wait(() => bench.Value("A") == 100) ? hardware.Level["A"] : -1, 100);
+                check("nothing old is put back on it", hardware.Writes.Count, 0);
+            }
+            using (var bench = new Bench("A", "B"))
+            {
+                var hardware = bench.Hardware;
+                bench.Start();
+                hardware.WriteMs = 200;
+                bench.Engine.Set("B", 20);
+                bench.Wait(() => hardware.Asked("B") > 2);
+                bench.Engine.Set("A", 20);
+                bench.Engine.PutBack(true, onlyA);
+                bench.Wait(() => hardware.Level["B"] == 20);
+                Thread.Sleep(400);
+                check("a level still waiting is dropped when the screen is hidden", hardware.Level["A"], 70);
+            }
+            using (var bench = new Bench("A", "LAPTOP"))
+            {
+                bench.Hardware.Panel["LAPTOP"] = 50;
+                bench.Engine.PutBack(true, new HashSet<string> { "LAPTOP" });
+                bench.Start();
+                bench.Engine.Panel(out string id, out int level);
+                check("the keys of a hidden laptop screen are still followed", id == "LAPTOP" ? level : -1, 50);
+                check("a hidden laptop screen takes no level", bench.Engine.Set("LAPTOP", 10) ? 1 : 0, 0);
+                bench.Hardware.Panel.Clear();
+                bench.Scan();
+                int scans = bench.Hardware.Scans;
+                Thread.Sleep(400);
+                check("a hidden laptop screen is not searched for again", bench.Hardware.Scans, scans);
+                check("a hidden laptop screen is asked nothing", bench.Hardware.Asked("LAPTOP"), 0);
             }
         }
 
@@ -1170,6 +1241,7 @@ namespace LetThereBeLight
             public readonly HashSet<string> Silent = new HashSet<string>(), Shut = new HashSet<string>(), Unplugged = new HashSet<string>(), Broken = new HashSet<string>(), Refusing = new HashSet<string>();
             public volatile int Scans, WriteMs, Refused, RefuseNext;
             public Action<string, int> OnPanel;
+            readonly ConcurrentDictionary<string, int> asked = new ConcurrentDictionary<string, int>();
 
             public FakeHardware(string[] ids)
             {
@@ -1177,6 +1249,8 @@ namespace LetThereBeLight
                 foreach (var id in ids) Level[id] = 70;
             }
 
+            public int Asked(string id) => asked.TryGetValue(id, out int n) ? n : 0;
+            void Ask(string id) => asked.AddOrUpdate(id ?? "", 1, (_, n) => n + 1);
             public int Live { get { lock (live) return live.Count; } }
             public List<KeyValuePair<string, int>> Writes { get { lock (writes) return writes.ToList(); } }
 
@@ -1196,6 +1270,7 @@ namespace LetThereBeLight
             public override IntPtr[] Open(IntPtr monitor)
             {
                 string id = ids[(int)monitor - 1];
+                Ask(id);
                 if (Shut.Contains(id)) return null;
                 lock (live) live[new IntPtr(next)] = id;
                 return new[] { new IntPtr(next++) };
@@ -1204,6 +1279,7 @@ namespace LetThereBeLight
             public override bool Get(IntPtr handle, out uint current, out uint max)
             {
                 string id = Id(handle);
+                Ask(id);
                 if (id != null && Broken.Contains(id)) throw new InvalidOperationException();
                 bool ok = id != null && id != "LAPTOP" && !Silent.Contains(id);
                 current = ok ? Level[id] : 0;
@@ -1215,6 +1291,7 @@ namespace LetThereBeLight
             {
                 string id = Id(handle);
                 if (id == null) return false;
+                Ask(id);
                 if (Refusing.Contains(id) || RefuseNext > 0) { if (RefuseNext > 0) RefuseNext--; Refused++; return false; }
                 Thread.Sleep(WriteMs);
                 lock (writes) writes.Add(new KeyValuePair<string, int>(id, (int)value));
@@ -1529,6 +1606,17 @@ namespace LetThereBeLight
                 flyout.NudgeAll(5);
                 yes("hiding every screen is safe", flyout.Level == null && level("a") == 95 && Screens.Empty(true, new List<Display>(), true) == "Your screens are hidden in settings");
                 foreach (string id in new[] { "a", "b", "tv", "old" }) Settings.Hide(id, false);
+
+                Fake(engine, Screen("a", "DELL", true, 40), new Display { Id = "tv", Name = "TV", Skipped = true });
+                flyout.Sync();
+                yes("a screen just shown again is not named as missing", flyout.Notice == null && flyout.Level == 40);
+                using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 4000, 4000), 1))
+                {
+                    window.Show();
+                    window.Open(SettingsWindow.ScreensPage);
+                    yes("settings say it is being looked for", All(window).OfType<Words>().Any(x => x.Text == "Looking for it" && !x.Alert));
+                    window.Close();
+                }
             }
         }
 
@@ -1882,6 +1970,8 @@ namespace LetThereBeLight
             string text = Report.Write("1.2.3.4", "Windows 11", new List<string> { "Card, driver 5.6" }, screens);
             yes("report states the facts", text == string.Join("\r\n", "Let There Be Light 1.2.3.4", "Windows 11", "Graphics: Card, driver 5.6",
                 "Screen 1: LG ULTRAWIDE, external, does not answer", "Screen 2: Laptop, built in, answers, 50%", "Screen 3: TV, external, answers, 20%, hidden", ""));
+            screens[2] = new Display { Id = "tv", Name = "TV", Skipped = true };
+            yes("report does not blame a hidden screen", Report.Write("1", "Windows", new List<string>(), screens).Contains("Screen 3: TV, external, not asked, hidden"));
             string real = Report.Make(screens);
             Console.WriteLine(real);
             foreach (string secret in new[] { Environment.UserName, Environment.MachineName, "GSM5B09", "SERIAL77", "UID43", "Private name", "\\", ":\\" })

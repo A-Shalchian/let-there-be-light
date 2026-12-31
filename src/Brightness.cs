@@ -14,7 +14,7 @@ namespace LetThereBeLight
         public string Id;
         public string Name;
         public bool Internal;
-        public bool Ok, Answered;
+        public bool Ok, Answered, Skipped;
         public Why Why;
         public int Value;
         internal IntPtr Handle;
@@ -134,7 +134,7 @@ namespace LetThereBeLight
         public List<Display> Snapshot()
         {
             lock (gate)
-                return displays.Select(d => new Display { Id = d.Id, Name = d.Name, Internal = d.Internal, Ok = d.Ok, Answered = d.Max > 0, Value = d.Value }).ToList();
+                return displays.Select(d => new Display { Id = d.Id, Name = d.Name, Internal = d.Internal, Ok = d.Ok, Answered = d.Max > 0, Skipped = d.Skipped, Value = d.Value }).ToList();
         }
 
         public bool Set(string id, int value, bool byUser = true)
@@ -144,7 +144,7 @@ namespace LetThereBeLight
             {
                 failed.Remove(id);
                 var d = displays.Find(x => x.Id == id);
-                if (d == null || !d.Ok) return false;
+                if (d == null || !d.Ok || leave.Contains(id)) return false;
                 if (d.Value == value)
                 {
                     if (byUser && known.TryGetValue(id, out var last) && last.Value != value) returning.Remove(id);
@@ -192,8 +192,10 @@ namespace LetThereBeLight
         {
             lock (gate)
             {
+                bool shown = leave.Any(id => !hidden.Contains(id));
                 putBack = on;
                 leave = hidden;
+                if (shown) Refresh();
             }
         }
 
@@ -341,7 +343,7 @@ namespace LetThereBeLight
             lock (gate)
             {
                 if (!pending.Take(out id, out value)) return false;
-                d = displays.Find(x => x.Id == id);
+                d = leave.Contains(id) ? null : displays.Find(x => x.Id == id);
                 writing = d == null ? null : id;
             }
             if (d == null) return true;
@@ -452,16 +454,19 @@ namespace LetThereBeLight
             var levels = hardware.Panels();
             var monitors = hardware.Monitors();
             var missing = new HashSet<string>();
+            HashSet<string> skip;
+            lock (gate) skip = leave;
             if (monitors.Count == 0) missing.Add("");
 
             foreach (var h in monitors)
             {
                 var keys = hardware.Keys(h);
-                var handles = hardware.Open(h);
+                bool allHidden = keys.Count > 0 && keys.All(skip.Contains);
+                var handles = allHidden ? null : hardware.Open(h);
                 if (handles == null)
                 {
                     if (keys.Count == 0) missing.Add("");
-                    missing.UnionWith(keys);
+                    missing.UnionWith(keys.Where(k => !skip.Contains(k)));
                     handles = keys.Select(k => Hardware.None).ToArray();
                 }
                 for (int i = 0; i < handles.Length; i++)
@@ -474,6 +479,12 @@ namespace LetThereBeLight
                     bool panel = levels.TryGetValue(key, out int level);
                     d.Internal = panel || last?.Internal == true;
                     d.Name = d.Internal ? "Laptop" : names.TryGetValue(key, out string n) ? n : "Monitor";
+                    if (!panel && skip.Contains(key))
+                    {
+                        d.Skipped = true;
+                        Forget(d);
+                        continue;
+                    }
                     if (d.Internal) d.Max = 100;
                     if (panel) { d.Raw = (uint)level; d.Ok = true; }
                     if (panel || (!d.Internal && Read(d)))
@@ -513,7 +524,7 @@ namespace LetThereBeLight
                 {
                     var before = displays.Find(x => x.Id == d.Id);
                     bool userMoved = touched.TryGetValue(d.Id, out long at) && at >= started - 400;
-                    if (before != null && (userMoved || pending.Holds(d.Id)))
+                    if (before != null && !before.Skipped && (userMoved || pending.Holds(d.Id)))
                     {
                         d.Value = before.Value;
                         d.Raw = before.Raw;
@@ -523,6 +534,18 @@ namespace LetThereBeLight
             }
             Interlocked.Exchange(ref lastRefresh, clock.ElapsedMilliseconds);
             return missing;
+        }
+
+        // A level from before it was hidden must not be put back when the screen is shown again.
+        void Forget(Display d)
+        {
+            lock (gate)
+            {
+                if (!d.Internal) known.Remove(d.Id);
+                returning.Remove(d.Id);
+                refused.Remove(d.Id);
+                dead.Remove(d.Id);
+            }
         }
 
         bool Read(Display d)

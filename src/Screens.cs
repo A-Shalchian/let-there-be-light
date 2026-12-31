@@ -43,7 +43,7 @@ namespace LetThereBeLight
 
         public static string NameOf(Display d) => Settings.ScreenName(d.Id) ?? d.Name;
 
-        public static List<Display> InUse(Engine engine) => List(engine).Where(d => !Settings.Hidden(d.Id)).ToList();
+        public static List<Display> InUse(Engine engine) => List(engine).Where(d => !d.Skipped && !Settings.Hidden(d.Id)).ToList();
 
         public static string Clean(string name)
         {

@@ -286,7 +286,7 @@ namespace LetThereBeLight
                 none.Visible = rows.Count == 0;
             }
             for (int i = 0; i < rows.Count; i++) rows[i].Fill(screens[i]);
-            ShowCauses(screens.Where(d => !d.Ok && !Settings.Hidden(d.Id)).ToList());
+            ShowCauses(screens.Where(d => !d.Ok && !d.Skipped && !Settings.Hidden(d.Id)).ToList());
         }
 
         void ShowCauses(List<Display> missing)
@@ -461,8 +461,8 @@ namespace LetThereBeLight
             bool hidden = Settings.Hidden(Id);
             show.AccessibleName = "Show " + Screens.NameOf(d);
             show.Checked = !hidden;
-            status.Alert = !d.Ok && !hidden;
-            status.Text = hidden ? "Hidden" : d.Ok ? d.Value + "%" : Reason.Of(d.Why).Short;
+            status.Alert = !d.Ok && !d.Skipped && !hidden;
+            status.Text = hidden ? "Hidden" : d.Ok ? d.Value + "%" : d.Skipped ? "Looking for it" : Reason.Of(d.Why).Short;
             Invalidate(true);
         }
 
