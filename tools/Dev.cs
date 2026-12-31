@@ -448,6 +448,7 @@ namespace LetThereBeLight
             TestReport(yes);
             TestKeyboard(yes);
             TestPanelKeys(yes);
+            TestStill(yes);
             TestTyping(yes);
             TestDifference(yes);
             TestCommands(yes);
@@ -2224,6 +2225,54 @@ namespace LetThereBeLight
                 yes("escape closes", press(Keys.Escape) && !flyout.Visible);
             }
         }
+
+        static void TestStill(Action<string, bool> yes)
+        {
+            Settings.Auto = false;
+            using (var engine = Fake(Screen("a", "DELL", true, 40), Screen("p", "Laptop", true, 60, true)))
+            using (var auto = new Auto(engine))
+            using (var flyout = new Flyout(engine, auto))
+            {
+                const BindingFlags inside = BindingFlags.NonPublic | BindingFlags.Instance;
+                Func<string, object> get = name => typeof(Flyout).GetField(name, inside).GetValue(flyout);
+                Func<bool> done = () => (float)get("reveal") == 1 && ((List<Item>)get("items")).All(i => i.Shown == i.Value) && !((System.Windows.Forms.Timer)get("frames")).Enabled;
+                Action finish = () => { for (var watch = Stopwatch.StartNew(); !done() && watch.ElapsedMilliseconds < 3000;) { Application.DoEvents(); Thread.Sleep(5); } };
+                bool moves = true;
+                flyout.Moves = () => moves;
+                flyout.Sync(true);
+                flyout.Popup(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
+                yes("the panel slides in", !done());
+                finish();
+                yes("and comes to rest", done());
+                flyout.NudgeAll(20);
+                yes("the sliders glide", !done());
+                moves = false;
+                flyout.NudgeAll(5);
+                yes("switching animations off works at once", done() && flyout.Level == 75);
+                flyout.Dismiss();
+                flyout.Popup(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
+                yes("the panel is just there without animations", done() && flyout.Visible);
+                Fake(engine, Screen("a", "DELL", true, 10), Screen("p", "Laptop", true, 20, true));
+                flyout.Sync();
+                yes("a level that changed elsewhere jumps too", done() && flyout.Level == 15);
+                moves = true;
+                flyout.NudgeAll(20);
+                yes("switching them on again works", !done());
+                finish();
+                yes("and comes to rest too", done());
+                flyout.Dismiss();
+            }
+            using (var engine = Fake())
+            using (var auto = new Auto(engine))
+            using (var flyout = new Flyout(engine, auto))
+            {
+                const uint clientAreaAnimation = 0x1042;
+                SystemParametersInfo(clientAreaAnimation, 0, out int on, 0);
+                yes("windows is asked about animations", flyout.Moves() == (on != 0));
+            }
+        }
+
+        [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint what, uint number, out int value, uint how);
 
         static void TestTyping(Action<string, bool> yes)
         {

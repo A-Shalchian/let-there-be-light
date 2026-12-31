@@ -25,6 +25,12 @@ namespace LetThereBeLight
         Rectangle home;
         Canvas canvas;
 
+        internal Func<bool> Moves = () =>
+        {
+            const uint clientAreaAnimation = 0x1042;
+            return !SystemParametersInfo(clientAreaAnimation, 0, out int on, 0) || on != 0;
+        };
+
         public event Action SettingsWanted, HelpWanted;
         public Notice Notice { get; private set; }
         public bool Scanned => scanned;
@@ -100,8 +106,22 @@ namespace LetThereBeLight
                 if (told != null && (told.Text != Notice.Text || told.Title != Notice.Title || told.Busy != Notice.Busy)) SayNotice();
             }
             if (size != SizeNow) Place();
+            Animate();
+        }
+
+        void Animate()
+        {
+            if (!Moves()) Settle();
             Draw();
-            frames.Start();
+            frames.Enabled = Moving;
+        }
+
+        bool Moving => reveal < 1 || items.Any(i => i.Shown != i.Value);
+
+        void Settle()
+        {
+            reveal = 1;
+            foreach (var i in items) i.Shown = i.Value;
         }
 
         public void Popup(Rectangle anchor)
@@ -112,13 +132,14 @@ namespace LetThereBeLight
             focus = Stops()[0];
             cues = SystemInformation.MenuAccessKeysUnderlined;
             reveal = 0;
+            if (!Moves()) Settle();
             Place();
             Draw();
             Show();
             Activate();
             SetForegroundWindow(Handle);
             Say(AccessibleEvents.Focus, focus);
-            frames.Start();
+            Animate();
             engine.RefreshIfStale();
         }
 
@@ -243,7 +264,7 @@ namespace LetThereBeLight
             if (items[0].Kind == Kind.All) items[0].Value = Spread.Middle(Monitors.Select(i => i.Value));
             if (!Visible) return;
             for (int i = 0; i < items.Count; i++) if (items[i].Value != before[i]) Say(AccessibleEvents.ValueChange, i);
-            frames.Start();
+            Animate();
         }
 
         public bool Change(string id, int value, bool by)
@@ -585,6 +606,7 @@ namespace LetThereBeLight
             }
         }
 
+        [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint what, uint number, out int value, uint how);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point p, uint flags);
         [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr h, int type, out uint x, out uint y);
