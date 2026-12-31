@@ -478,7 +478,7 @@ namespace LetThereBeLight
             queue.Put("a", 77);
             queue.Take(out string x, out int newest);
             check("only the newest value is sent", x == "a" ? newest : 77, 77);
-            var groups = new Action<Action<string, double, double>>[] { AddsUpWheelSteps, MakesPersianShortcut, StopsTheOldCopy, WaitsForLockedFile, RemovesEverything, KeepsLastValue, ReachesEveryScreen, KeepsSkippedScreen, KeepsLaptop, KeepsTrying, SurvivesBrokenScan, GivesUpOnRefusals, DropsDeadScreen, KeepsWriteOnlyScreen, KeepsLimits, PutsLevelsBack, LeavesLevelsAlone, LeavesHiddenScreensAlone };
+            var groups = new Action<Action<string, double, double>>[] { AddsUpWheelSteps, MakesPersianShortcut, StopsTheOldCopy, WaitsForLockedFile, RemovesEverything, KeepsLastValue, ReachesEveryScreen, KeepsSkippedScreen, KeepsLaptop, KeepsTrying, SurvivesBrokenScan, GivesUpOnRefusals, DropsDeadScreen, KeepsWriteOnlyScreen, KeepsLimits, PutsLevelsBack, LeavesLevelsAlone, KeepsLevelWithCharger, LeavesHiddenScreensAlone };
             Task.WaitAll(groups.Select(g => Task.Factory.StartNew(() => g(check), TaskCreationOptions.LongRunning)).ToArray());
             return bad;
         }
@@ -1098,6 +1098,74 @@ namespace LetThereBeLight
                 hardware.Silent.Clear();
                 bench.Scan();
                 check("both ways of coming back make one write", hardware.Writes.Count, 1);
+            }
+        }
+
+        static void KeepsLevelWithCharger(Action<string, double, double> check)
+        {
+            foreach (string order in new[] { "level first", "charger first" })
+                using (var bench = new Bench("A", "LAPTOP"))
+                {
+                    var hardware = bench.Hardware;
+                    Action<int, bool> change = (level, byUser) => { hardware.Panel["LAPTOP"] = level; bench.Engine.Heard("LAPTOP", level, byUser); };
+                    Action<int> plug = level =>
+                    {
+                        if (order == "level first") { change(level - 5, true); change(level, true); bench.Engine.Charger(); }
+                        else { bench.Engine.Charger(); change(level - 5, false); change(level, false); }
+                    };
+                    hardware.Panel["LAPTOP"] = 50;
+                    bench.Engine.PutBack(true, new HashSet<string>());
+                    bench.Start();
+                    plug(90);
+                    check("the laptop keeps its level with the charger, " + order, bench.Wait(() => hardware.Panel["LAPTOP"] == 50) ? 50 : hardware.Panel["LAPTOP"], 50);
+                    bench.Wait(() => bench.Value("LAPTOP") == 50);
+                    check("the slider keeps it too, " + order, bench.Value("LAPTOP"), 50);
+                    change(90, false);
+                    bench.Scan();
+                    Thread.Sleep(300);
+                    check("windows gets no second answer, " + order, hardware.Writes.Count, 1);
+                    check("the monitor is left alone, " + order, hardware.Level["A"], 70);
+
+                    plug(40);
+                    change(65, true);
+                    int scans = hardware.Scans;
+                    bench.Wait(() => hardware.Scans > scans);
+                    bench.Scan();
+                    check("a change by the user after that wins, " + order, hardware.Panel["LAPTOP"], 65);
+
+                    foreach (bool saverFirst in new[] { true, false })
+                    {
+                        scans = hardware.Scans;
+                        if (saverFirst) bench.Engine.PowerSaver();
+                        plug(30);
+                        if (!saverFirst) bench.Engine.PowerSaver();
+                        bench.Wait(() => hardware.Scans > scans, 1700);
+                        bench.Scan();
+                        check("the energy saver may be darker, " + order + (saverFirst ? ", saver first" : ""), hardware.Panel["LAPTOP"], 30);
+                        Thread.Sleep(1600);
+                    }
+                    check("only one write in all, " + order, hardware.Writes.Count, 1);
+                }
+            using (var bench = new Bench("LAPTOP"))
+            {
+                bench.Hardware.Panel["LAPTOP"] = 50;
+                bench.Engine.PutBack(false, new HashSet<string>());
+                int told = 0;
+                bench.Engine.Forgot += id => Interlocked.Increment(ref told);
+                bench.Start();
+                bench.Engine.Charger();
+                bench.Hardware.Panel["LAPTOP"] = 90;
+                check("auto brightness hears about the charger", bench.Wait(() => told == 1) ? 1 : told, 1);
+                check("nothing is written with the switch off", bench.Hardware.Writes.Count, 0);
+            }
+            using (var bench = new Bench("A"))
+            {
+                bench.Start();
+                int scans = bench.Hardware.Scans;
+                bench.Engine.Charger();
+                bench.Engine.PowerSaver();
+                Thread.Sleep(1700);
+                check("a pc without a laptop screen does nothing for the charger", bench.Hardware.Scans, scans);
             }
         }
 

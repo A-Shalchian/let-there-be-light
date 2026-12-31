@@ -112,6 +112,8 @@ namespace LetThereBeLight
             engine.PanelWritten += OnWritten;
             watch.Heard += (id, level) => { long at = clock.ElapsedMilliseconds; ui(() => { Hear(id, level, at); timer.Enabled = filter.Waiting; }); };
             watch.Power += () => Power(clock.ElapsedMilliseconds);
+            watch.Charger += engine.Charger;
+            watch.Saver += engine.PowerSaver;
             watch.Display += on => filter.Display(on, clock.ElapsedMilliseconds);
             timer.Tick += (s, e) => { Pass(clock.ElapsedMilliseconds); timer.Enabled = filter.Waiting; };
         }
@@ -162,15 +164,11 @@ namespace LetThereBeLight
     sealed class PanelWatch
     {
         public event Action<string, int> Heard;
-        public event Action Power;
+        public event Action Power, Charger, Saver;
         public event Action<bool> Display;
 
-        static readonly Guid[] causes =
-        {
-            new Guid("5d3e9a59-e9d5-4b00-a6bd-ff34ff516548"),
-            new Guid("e00958c0-c213-4ace-ac77-fecced2eeea5"),
-            new Guid("550e8400-e29b-41d4-a716-446655440000"),
-        };
+        static readonly Guid source = new Guid("5d3e9a59-e9d5-4b00-a6bd-ff34ff516548");
+        static readonly Guid[] savers = { new Guid("e00958c0-c213-4ace-ac77-fecced2eeea5"), new Guid("550e8400-e29b-41d4-a716-446655440000") };
 
         internal string Query = "SELECT * FROM WmiMonitorBrightnessEvent";
         readonly object turn = new object();
@@ -205,7 +203,8 @@ namespace LetThereBeLight
                 fresh.Stopped += (s, e) => ThreadPool.QueueUserWorkItem(_ => { lock (turn) if (watcher == s) End(); });
                 watcher = fresh;
                 notices.Add(new PowerNotice(PowerNotice.Screens, state => Display?.Invoke(state == Wake.On)));
-                notices.AddRange(causes.Select(cause => new PowerNotice(cause, _ => Power?.Invoke())));
+                notices.Add(Notice(source, () => Charger?.Invoke()));
+                notices.AddRange(savers.Select(saver => Notice(saver, () => Saver?.Invoke())));
                 if (notices.Count(n => n.Works) < 3) { End(); return; }
                 fresh.Start();
             }
@@ -214,6 +213,17 @@ namespace LetThereBeLight
                 Debug.WriteLine(e);
                 End();
             }
+        }
+
+        PowerNotice Notice(Guid what, Action changed)
+        {
+            int? last = null;
+            return new PowerNotice(what, state =>
+            {
+                Power?.Invoke();
+                if (last != null && last != state) changed();
+                last = state;
+            });
         }
 
         void End()

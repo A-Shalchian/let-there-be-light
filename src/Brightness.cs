@@ -100,9 +100,10 @@ namespace LetThereBeLight
         readonly Hardware hardware;
         internal int[] Retries = { 3000, 10000, 30000 };
         internal int Quiet = 5000;
-        const int Enough = 3;
+        const int Enough = 3, Burst = 300, Settling = 1500;
         bool retrying;
-        long quietUntil, planned;
+        long quietUntil, planned, panelMoved = -Burst, saverMoved = -Settling;
+        Display beforeMove;
         volatile bool stop;
         volatile bool wantRefresh = true;
         long lastRefresh = -100000;
@@ -220,6 +221,9 @@ namespace LetThereBeLight
                 if (byUser) returning.Remove(id);
                 if (!returning.Contains(id) && known.TryGetValue(id, out var last))
                 {
+                    long now = clock.ElapsedMilliseconds;
+                    if (now - panelMoved >= Burst) beforeMove = new Display { Id = id, Internal = true, Max = last.Max, Value = last.Value, Raw = last.Raw };
+                    panelMoved = now;
                     last.Raw = d.Raw;
                     last.Value = d.Value;
                 }
@@ -260,6 +264,29 @@ namespace LetThereBeLight
         }
 
         void Expect() => returning.UnionWith(known.Keys);
+
+        // Windows can change the laptop level a moment before it says that the charger did it.
+        public void Charger()
+        {
+            lock (gate)
+            {
+                string id = displays.Find(x => x.Internal && x.Ok)?.Id;
+                if (id == null || !known.ContainsKey(id) || clock.ElapsedMilliseconds - saverMoved < Settling) return;
+                if (beforeMove?.Id == id && clock.ElapsedMilliseconds - panelMoved < Burst) known[id] = beforeMove;
+                returning.Add(id);
+            }
+            Refresh(Settling);
+        }
+
+        // Saving power is a reason to be darker, so that level stays.
+        public void PowerSaver()
+        {
+            lock (gate)
+            {
+                saverMoved = clock.ElapsedMilliseconds;
+                returning.RemoveWhere(id => known.TryGetValue(id, out var last) && last.Internal);
+            }
+        }
 
         public void Woke()
         {
