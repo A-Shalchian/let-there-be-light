@@ -44,7 +44,7 @@
         "@type": "HowToStep",
         "position": 1,
         "name": "Download the installer",
-        "text": "On your PC, press Download for Windows at the top of this page, or download it here. It is one file, about 195 KB, called LetThereBeLight-Setup.exe.",
+        "text": "On your PC, press Download for Windows at the top of this page, or download it here. It is one file, about 310 KB, called LetThereBeLight-Setup.exe.",
         "url": "https://light.itsarash.dev/install#step-1"
       },
       {
@@ -72,21 +72,21 @@
         "@type": "HowToStep",
         "position": 5,
         "name": "Press Install",
-        "text": "Leave \"Start with Windows\" ticked if you want the sun there every time you sign in. You can change this later in the app's settings.",
+        "text": "Leave \"Keep the sun next to the clock\" ticked if you want to see the sun all the time. Leave \"Start with Windows\" ticked if you want it there every time you sign in. You can change both later in the app's settings.",
         "url": "https://light.itsarash.dev/install#step-5"
       },
       {
         "@type": "HowToStep",
         "position": 6,
         "name": "Find the sun",
-        "text": "Look at the right end of the taskbar, next to the clock. Windows often hides new icons, so press the small arrow there and look in the box that opens.",
+        "text": "Look at the right end of the taskbar, next to the clock. If the sun is not there, press the small arrow and look in the box that opens.",
         "url": "https://light.itsarash.dev/install#step-6"
       },
       {
         "@type": "HowToStep",
         "position": 7,
         "name": "Keep it next to the clock",
-        "text": "Drag the sun out of that box and drop it on the taskbar beside the clock.",
+        "text": "If the sun is already on the taskbar, you are done with this step. If it is in the box behind the arrow, drag it out and drop it on the taskbar beside the clock.",
         "url": "https://light.itsarash.dev/install#step-7"
       },
       {
@@ -138,7 +138,7 @@
           <button type="button" class="button" id="send" hidden>Send the link to your PC</button>
         </div>
         <p class="get"><a class="button" href="/LetThereBeLight-Setup.exe" download>Download for Windows</a></p>
-        <p class="small">Version 1.0.1, about 195 KB, free.</p>
+        <p class="small">Version 1.1.0, about 310 KB, free.</p>
         <nav class="jump" aria-label="On this page">
           <a href="#smart-app-control">Smart App Control</a>
           <a href="#update">Update</a>
@@ -179,7 +179,7 @@
           <li id="step-1" class="solo">
             <div>
               <h3><span>1</span>Download the installer</h3>
-              <p>On your PC, press Download for Windows at the top of this page, or <a href="/LetThereBeLight-Setup.exe" download>download it here</a>. It is one file, about 195 KB, called LetThereBeLight-Setup.exe.</p>
+              <p>On your PC, press Download for Windows at the top of this page, or <a href="/LetThereBeLight-Setup.exe" download>download it here</a>. It is one file, about 310 KB, called LetThereBeLight-Setup.exe.</p>
               <p>If the browser holds the file back, see <a href="#browser">the browser will not keep the file</a>.</p>
               <label class="tick"><input type="checkbox" id="tick-1">I have the file</label>
             </div>
@@ -243,12 +243,12 @@
           <li id="step-5">
             <div>
               <h3><span>5</span>Press Install</h3>
-              <p>Leave "Start with Windows" ticked if you want the sun there every time you sign in. You can change this later in the app's settings.</p>
-              <p>The app installs for your Windows user only, so it does not ask for an admin password. When it is done, the window says "Installed. Look for the sun next to your clock."</p>
+              <p>Leave "Keep the sun next to the clock" ticked if you want to see the sun all the time. Leave "Start with Windows" ticked if you want it there every time you sign in. You can change both later in the app's settings.</p>
+              <p>The app installs for your Windows user only, so it does not ask for an admin password. When it is done, the window says "Installed. The sun is next to your clock."</p>
               <label class="tick"><input type="checkbox" id="tick-5">It says Installed</label>
             </div>
             <figure>
-              <div class="screen"><svg viewBox="0 0 440 321" role="img" aria-label="Drawing of the installer window. It says Let There Be Light, a small brightness slider for every screen you have. At the bottom are a ticked Start with Windows box and an Install button, which is ringed.">
+              <div class="screen"><svg viewBox="0 0 440 321" role="img" aria-label="Drawing of the installer window. It says Let There Be Light, a small brightness slider for every screen you have. At the bottom are two ticked boxes, Keep the sun next to the clock and Start with Windows, and an Install button, which is ringed.">
               <defs>
                 <linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#1b1b4f"/><stop offset="0.333" stop-color="#7a3f86"/><stop offset="0.667" stop-color="#f0785a"/><stop offset="1" stop-color="#ffc98a"/></linearGradient>
                 <radialGradient id="halo"><stop stop-color="#ffecb4" stop-opacity="0.86"/><stop offset="1" stop-color="#ffecb4" stop-opacity="0"/></radialGradient>
@@ -265,8 +265,8 @@
               </g>
               <text x="28" y="86" font-size="28" font-weight="600" fill="#fff">Let There Be Light</text>
               <text x="29" y="115" font-size="14.5" fill="#fff">A small brightness slider for every screen you have.</text>
-              <rect x="28.5" y="274.5" width="14" height="14" rx="3" fill="#0067c0"/><path d="M32 281.5l3 3 5-6" fill="none" stroke="#fff" stroke-width="1.7"/>
-              <text x="50" y="287" font-size="14" fill="#fff">Start with Windows</text>
+              <g fill="#0067c0"><rect x="28.5" y="255.5" width="14" height="14" rx="3"/><rect x="28.5" y="285.5" width="14" height="14" rx="3"/></g><path d="M32 262.5l3 3 5-6M32 292.5l3 3 5-6" fill="none" stroke="#fff" stroke-width="1.7"/>
+              <text x="50" y="268" font-size="14" fill="#fff">Keep the sun next to the clock</text><text x="50" y="298" font-size="14" fill="#fff">Start with Windows</text>
               <rect x="292" y="261" width="120" height="38" fill="#ffc163"/><text x="352" y="285" font-size="14" font-weight="600" text-anchor="middle" fill="#2a1a10">Install</text>
               <rect x="285" y="254" width="134" height="52" rx="5" fill="none" stroke="#fff" stroke-width="3.5"/>
               </svg></div>
@@ -276,7 +276,7 @@
           <li id="step-6">
             <div>
               <h3><span>6</span>Find the sun</h3>
-              <p>Look at the right end of the taskbar, next to the clock. Windows often hides new icons, so press the small arrow there and look in the box that opens.</p>
+              <p>Look at the right end of the taskbar, next to the clock. If the sun is not there, press the small arrow and look in the box that opens.</p>
               <p>The icon is a small sun with eight rays that go from dim to bright.</p>
               <label class="tick"><input type="checkbox" id="tick-6">I found it</label>
             </div>
@@ -296,8 +296,8 @@
           <li id="step-7">
             <div>
               <h3><span>7</span>Keep it next to the clock</h3>
-              <p>Drag the sun out of that box and drop it on the taskbar beside the clock.</p>
-              <p>If dragging does not work, open Windows Settings, then Personalization, then Taskbar. Open "Other system tray icons" and switch on Let There Be Light.</p>
+              <p>If the sun is already on the taskbar, you are done with this step. If it is in the box behind the arrow, drag it out and drop it on the taskbar beside the clock.</p>
+              <p>On Windows 11 you can also press the three dots in the app's panel and switch on "Keep the icon next to the clock". Or open Windows Settings, then Personalization, then Taskbar. Open "Other system tray icons" and switch on Let There Be Light.</p>
               <label class="tick"><input type="checkbox" id="tick-7">It is on the taskbar</label>
             </div>
             <figure>
@@ -317,7 +317,7 @@
             <div>
               <h3><span>8</span>Set your brightness</h3>
               <p>Click the sun. The panel shows one slider for each screen. With more than one screen you also get a slider called All, which sets them together.</p>
-              <p>Drag a slider and watch that screen. If one of your monitors is not in the panel, <a href="#missing">turn on DDC/CI</a>.</p>
+              <p>Drag a slider and watch that screen. If one of your monitors is missing, the panel says so and gives the likely reason. <a href="#missing">See how to fix it</a>.</p>
               <label class="tick"><input type="checkbox" id="tick-8">My screens look right</label>
             </div>
             <figure>
@@ -334,7 +334,7 @@
       <div>
         <p>Smart App Control is a Windows 11 setting that blocks apps Windows cannot vouch for. This installer is not code signed, so Windows blocks it and does not offer Run anyway. <a href="https://support.microsoft.com/en-us/topic/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003">Microsoft says</a> there is no way to let a single app through.</p>
         <p>To see if it is on, open Windows Security, then App &amp; browser control, then Smart App Control settings.</p>
-        <p>If it is on, you cannot install version 1.0.1 on that PC. Please leave Smart App Control as it is, because it protects the whole PC. You can still set a monitor's brightness with the monitor's own buttons, and a laptop screen with the slider in Windows Quick Settings.</p>
+        <p>If it is on, you cannot install version 1.1.0 on that PC. Please leave Smart App Control as it is, because it protects the whole PC. You can still set a monitor's brightness with the monitor's own buttons, and a laptop screen with the slider in Windows Quick Settings.</p>
       </div>
     </section>
 
@@ -344,8 +344,12 @@
         <dl>
           <div><dt>Scroll over the sun</dt><dd>Point at the icon and turn the mouse wheel. Every screen gets brighter or darker, and the panel stays closed.</dd></div>
           <div><dt>Press the three dots</dt><dd>They open Settings, where you choose one of six themes, a light or dark look and one of 16 tray icons.</dd></div>
-          <div><dt>Switch on Auto</dt><dd>Your screens fade between a day level and a night level. Day starts at 7:00 and night at 19:00 until you change the times in Settings. Auto goes by the clock and does not sense the light in your room.</dd></div>
-          <div><dt>Right-click the sun</dt><dd>The menu has Settings, Find screens again and Quit.</dd></div>
+          <div><dt>Switch on Auto</dt><dd>Your screens fade between a day level and a night level. Day starts at 7:00 and night at 19:00 until you change the times in Settings. You can also pick a city there and follow its sunrise and sunset. Auto goes by the clock and does not sense the light in your room.</dd></div>
+          <div><dt>Right-click the sun</dt><dd>The menu has Settings, Keep next to the clock, Find screens again and Quit.</dd></div>
+          <div><dt>Turn on shortcuts</dt><dd>In Settings, under Brightness, pick two key combinations that make every screen brighter or darker from any app.</dd></div>
+          <div><dt>Name and limit your screens</dt><dd>In Settings, under Screens, you can rename a screen, hide it, or give it a lowest and highest level.</dd></div>
+          <div><dt>Use the keyboard</dt><dd>In the panel, Tab moves between the parts and the arrow keys change a level. It works with a screen reader.</dd></div>
+          <div><dt>Use it in scripts</dt><dd>The app takes commands such as <code>--set 40</code>. <a href="https://github.com/A-Shalchian/let-there-be-light#commands-for-scripts">The list is on GitHub</a>.</dd></div>
         </dl>
       </div>
     </section>
@@ -354,8 +358,8 @@
       <h2>Update to a new version</h2>
       <div>
         <p>The app does not check for updates. To get a new version, download the installer from this page and run it again. You do not have to uninstall first.</p>
-        <p>The installer closes the running app, replaces it and starts it again. Your theme, times and brightness levels stay.</p>
-        <p>The version here is 1.0.1. To see which one you have, open Windows Settings, then Apps, then Installed apps, and find Let There Be Light. New versions are listed on <a href="https://github.com/A-Shalchian/let-there-be-light/releases">the GitHub releases page</a>.</p>
+        <p>The installer closes the running app, replaces it and starts it again. Your settings and brightness levels stay.</p>
+        <p>The version here is 1.1.0. To see which one you have, open Windows Settings, then Apps, then Installed apps, and find Let There Be Light. New versions are listed on <a href="https://github.com/A-Shalchian/let-there-be-light/releases">the GitHub releases page</a>.</p>
       </div>
     </section>
 
@@ -375,17 +379,17 @@
       <h2>Fix a problem</h2>
       <div>
         <details id="missing">
-          <summary>A monitor is missing from the panel</summary>
+          <summary>A monitor does not answer or is missing</summary>
           <div>
-            <p>The monitor is probably not accepting brightness commands from the PC. They go through DDC/CI, a setting in the monitor's own menu.</p>
-            <ol><li>Open the menu with the buttons on the monitor.</li><li>Find DDC/CI and switch it on. It is often under System, Setup or Other.</li><li>On the PC, click the sun and press the three dots to open Settings.</li><li>Press "Find screens again".</li></ol>
+            <p>The panel shows the likely reason. HDR, a USB dock, a missing graphics driver or Remote Desktop can each block the brightness. Most often it is DDC/CI, a setting in the monitor's own menu that lets the PC change the brightness.</p>
+            <ol><li>Open the menu with the buttons on the monitor.</li><li>Find DDC/CI and switch it on. It is often under System, Setup or Other.</li><li>On the PC, click the sun and press Retry.</li></ol>
             <p>Some docks, adapters and TVs do not pass these commands on. If you use one, try a cable straight from the PC to the monitor.</p>
           </div>
         </details>
         <details>
           <summary>The panel says "No screen here accepts brightness changes"</summary>
           <div>
-            <p>The app found no screen it can control. On a desktop PC this usually means DDC/CI is off in the monitor's menu. Follow the steps under "A monitor is missing from the panel".</p>
+            <p>The app found no screen it can control. On a desktop PC this usually means DDC/CI is off in the monitor's menu. Follow the steps under "A monitor does not answer or is missing".</p>
           </div>
         </details>
         <details>
@@ -434,7 +438,7 @@
             <p>The rest of that line is the reason Windows gave. Restart the PC and run the installer again.</p>
           </div>
         </details>
-        <p>Still stuck? <a href="https://github.com/A-Shalchian/let-there-be-light/issues">Open an issue on GitHub</a>. Say which version of Windows and which monitor you have.</p>
+        <p>Still stuck? <a href="https://github.com/A-Shalchian/let-there-be-light/issues">Open an issue on GitHub</a>. In the app's settings, under Screens, press "Copy report" and paste it there. It names your monitor, graphics driver and Windows version, and leaves out your user name and serial numbers.</p>
       </div>
     </section>
 
@@ -442,7 +446,7 @@
       <h2>Check the file</h2>
       <div>
         <p>Every file has a code called a SHA-256. If yours matches this one, you have the same file as the one on this site.</p>
-        <code class="hash" id="hash">b220c229d5100e451a5e5ea885294d688f3e64464c69f7460b8bad1dac80c5bb</code>
+        <code class="hash" id="hash">a3b259aaec32bfa17a938f8cee0f102fbbe0e8e29f13b60f144edbfdcf8f90e6</code>
         <div id="checker" hidden>
           <span class="button pick">Choose the downloaded file<input type="file" id="file" accept=".exe" aria-label="Choose the downloaded file"></span>
           <p class="small">Your browser does the check on this device. The file is not uploaded.</p>

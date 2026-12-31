@@ -58,20 +58,23 @@
     <div class="intro stars">
       <h1>Privacy policy</h1>
       <p class="lead">The app collects nothing and sends nothing. This website sets no cookies and has no analytics.</p>
-      <p class="small">Last changed on <time datetime="2026-12-27">27 December 2026</time>.</p>
+      <p class="small">Last changed on <time datetime="2026-12-30">30 December 2026</time>.</p>
     </div>
     <div class="doc">
       <section>
         <h2>What the app saves</h2>
         <div>
           <p>All of this is on your own PC, under your Windows user.</p>
-          <dl><div><dt>Your settings</dt><dd>The file <code>%APPDATA%\LetThereBeLight\settings.ini</code> holds your theme, look, tray icon, and whether auto brightness is on with its two times. Once you use auto brightness, it also holds a day level and a night level for each screen, next to the ID that Windows gives that screen.</dd></div><div><dt>Start with Windows</dt><dd>If you leave this on, there is an entry called LetThereBeLight in the registry under <code>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run</code>.</dd></div><div><dt>The entry in Installed apps</dt><dd>Windows needs the app's name, version, size and folder to list it. They are in the registry under <code>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\LetThereBeLight</code>.</dd></div><div><dt>The app itself</dt><dd>It is in <code>%LOCALAPPDATA%\Programs\LetThereBeLight</code>, with a shortcut in the Start menu.</dd></div></dl>
+          <dl><div><dt>Your settings</dt><dd>The file <code>%APPDATA%\LetThereBeLight\settings.ini</code> holds your theme, look, tray icon, shortcuts and switches. It holds whether auto brightness is on, its two times, and the city if you use sunrise and sunset. For each screen it can hold a day level and a night level, the name and limits you gave it, and whether you hid it, next to the ID that Windows gives that screen.</dd></div><div><dt>Start with Windows</dt><dd>If you leave this on, there is an entry called LetThereBeLight in the registry under <code>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run</code>.</dd></div><div><dt>The place next to the clock</dt><dd>Windows keeps a list of tray icons in the registry under <code>HKEY_CURRENT_USER\Control Panel\NotifyIconSettings</code>. The app changes one value in its own entry there, to show or hide the sun next to the clock.</dd></div><div><dt>The entry in Installed apps</dt><dd>Windows needs the app's name, version, size and folder to list it. They are in the registry under <code>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\LetThereBeLight</code>.</dd></div><div><dt>The app itself</dt><dd>It is in <code>%LOCALAPPDATA%\Programs\LetThereBeLight</code>, with a shortcut in the Start menu.</dd></div></dl>
         </div>
       </section>
       <section>
         <h2>What the app reads</h2>
         <div>
-          <p>To do its job, the app asks Windows for the names, IDs and brightness of your screens, and whether Windows is set to light or dark.</p>
+          <p>To do its job, the app asks Windows for the names, IDs and brightness of your screens, how they are connected, whether HDR is on, and whether Windows is set to light or dark.</p>
+          <p>It suggests a city for sunrise and sunset from the region and time zone set in Windows. It does not use your location.</p>
+          <p>If you turn on shortcuts, Windows tells the app when you press those two key combinations. The app does not see what you type in other apps.</p>
+          <p>If you press "Copy report" in Settings, the app puts a text with your monitors, graphics driver and Windows version on the clipboard. It leaves out your user name, the computer name and serial numbers. The app does not send it. You decide where to paste it.</p>
           <p>While the pointer is over the sun icon, the app also listens for the mouse wheel so that scrolling can change the brightness. It stops when the pointer leaves the icon, and it records none of this.</p>
         </div>
       </section>
@@ -85,7 +88,7 @@
       <section>
         <h2>How to remove it all</h2>
         <div>
-          <p><a href="/install#uninstall">Uninstall the app</a> from Windows Settings. That deletes the app, its settings file, the Start menu shortcut and both registry entries.</p>
+          <p><a href="/install#uninstall">Uninstall the app</a> from Windows Settings. That deletes the app, its settings file, the Start menu shortcut and its registry entries. Windows may keep its own entry for the tray icon.</p>
         </div>
       </section>
       <section>
