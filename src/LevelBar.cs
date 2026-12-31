@@ -42,7 +42,7 @@ namespace LetThereBeLight
 
         public static void Paint(Bitmap to, int? level, float scale)
         {
-            Skin.Light = Settings.Light;
+            Skin.Wear();
             using (var g = Graphics.FromImage(to))
             {
                 g.Clear(Color.Transparent);
@@ -58,7 +58,7 @@ namespace LetThereBeLight
                     return;
                 }
                 var track = new RectangleF(52, High / 2f - 3, 136, 6);
-                D.Fill(g, track, 3, Skin.Line);
+                if (Skin.Contrast) D.Stroke(g, RectangleF.Inflate(track, 1, 1), 3, Skin.Line, 1.2f); else D.Fill(g, track, 3, Skin.Line);
                 D.Fill(g, new RectangleF(track.X, track.Y, track.Width * level.Value / 100, 6), 3, Skin.Accent);
                 D.T(g, level + "%", D.F("Segoe UI Semibold", 14), Skin.Text, new RectangleF(190, 0, 44, High), 1);
             }

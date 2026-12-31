@@ -130,6 +130,8 @@ namespace LetThereBeLight
         public static HashSet<string> HiddenScreens => new HashSet<string>(Ids("hide ").Where(Hidden));
         public static void Hide(string id, bool on) => Choose("hide " + id, on ? "1" : null);
 
+        internal static Func<bool> HighContrast = () => SystemInformation.HighContrast;
+        public static bool Contrast => HighContrast();
         public static bool Light => Look == "light" || (Look != "dark" && Windows("AppsUseLightTheme"));
         public static bool TaskbarLight => Windows("SystemUsesLightTheme");
 

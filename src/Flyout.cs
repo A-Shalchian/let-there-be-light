@@ -14,7 +14,8 @@ namespace LetThereBeLight
         readonly Auto auto;
         readonly Timer frames = new Timer { Interval = 15 };
         readonly List<Item> items = new List<Item>();
-        int design, wheel;
+        Design look;
+        int wheel;
         Rectangle bar;
         int hot = -1, active = -1, focus;
         float scale = 1, reveal;
@@ -66,8 +67,8 @@ namespace LetThereBeLight
 
         public void Redress()
         {
-            design = Designs.Find(Settings.Theme);
             Designs.Dress(Settings.Light);
+            look = Designs.Now;
             if (Visible) { Place(); Draw(); }
         }
 
@@ -167,7 +168,7 @@ namespace LetThereBeLight
             GC.Collect();
         }
 
-        Size SizeNow => Painter.SizeOf(Designs.All[design], items.Count, scale, Notice != null);
+        Size SizeNow => Painter.SizeOf(look, items.Count, scale, Notice != null);
 
         void Retry()
         {
@@ -225,7 +226,7 @@ namespace LetThereBeLight
                 canvas = new Canvas(size);
             }
             foreach (var i in items) i.Typed = i.Id == typing ? typed : null;
-            Painter.Render(canvas.Bitmap, Designs.All[design], items, scale, hot, Settings.Auto, Screens.Empty(scanned, missing, hidden), Notice, cues ? focus : -1);
+            Painter.Render(canvas.Bitmap, look, items, scale, hot, Settings.Auto, Screens.Empty(scanned, missing, hidden), Notice, cues ? focus : -1);
             float ease = 1 - (1 - reveal) * (1 - reveal);
             canvas.Show(Handle, new Point(Left, Top + (int)((1 - ease) * 14 * scale)), (byte)(ease * 255));
         }
@@ -234,7 +235,7 @@ namespace LetThereBeLight
 
         int Hit(PointF p)
         {
-            var d = Designs.All[design];
+            var d = look;
             int n = Math.Max(1, items.Count);
             for (int b = Painter.AutoSwitch; b <= Painter.Why; b++) if (Painter.Button(d, n, b, Notice != null).Contains(p)) return b;
             for (int i = 0; i < items.Count; i++) if (d.Cell(i, n).Contains(p)) return i;
@@ -296,7 +297,7 @@ namespace LetThereBeLight
 
         void Drag(PointF p, bool first)
         {
-            var d = Designs.All[design];
+            var d = look;
             int v = d.ValueAt(d.Cell(active, Math.Max(1, items.Count)), p);
             Apply(active, v);
             if (!first) foreach (var i in items) i.Shown = i.Value;
@@ -319,7 +320,7 @@ namespace LetThereBeLight
         // In some themes the number lies on the slider, so a press there is a click until the pointer moves.
         bool OnNumber(int part, PointF p)
         {
-            var d = Designs.All[design];
+            var d = look;
             return part >= 0 && part < items.Count && d.Digits(d.Cell(part, items.Count)).Contains(p);
         }
 
@@ -502,7 +503,7 @@ namespace LetThereBeLight
 
         Rectangle Spot(int part)
         {
-            var d = Designs.All[design];
+            var d = look;
             int n = Math.Max(1, items.Count);
             var r = part < Painter.AutoSwitch ? d.Cell(part, n) : Painter.Button(d, n, part, Notice != null);
             return new Rectangle(Left + (int)((r.X + Painter.Margin) * scale), Top + (int)((r.Y + Painter.Margin) * scale), (int)(r.Width * scale), (int)(r.Height * scale));

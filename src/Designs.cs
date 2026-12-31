@@ -8,11 +8,46 @@ namespace LetThereBeLight
     {
         public static readonly Design[] All = { new Horizon(), new Plain(), new Capsule(), new Pillars(), new Eclipse(), new Hearts() };
 
+        static readonly Design contrast = new Contrast();
+
+        public static Design Now => Settings.Contrast ? contrast : All[Find(Settings.Theme)];
+
         public static int Find(string name) => Math.Max(0, Array.FindIndex(All, d => d.Name == name));
 
         public static void Dress(bool light)
         {
             foreach (var d in All) d.Dress(light);
+            contrast.Dress(light);
+        }
+    }
+
+    // Windows high contrast mode: only the colors that the user picked there, and plain outlines.
+    sealed class Contrast : Design
+    {
+        public Contrast() { Name = "Contrast"; Face = "Segoe UI Semibold"; Radius = 9; Step = 62; Flat = true; Dress(false); }
+
+        public override Color Paper => SystemColors.Window;
+
+        public override void Dress(bool light)
+        {
+            Light = SystemColors.Window.GetBrightness() > 0.5f;
+            Ink = Dim = Edge = SystemColors.WindowText;
+        }
+
+        public override RectangleF Digits(RectangleF c) => new RectangleF(c.Right - 47, c.Y + 27, 46, 24);
+        public override RectangleF Track(RectangleF c) => new RectangleF(c.X + 42, c.Y + 32, c.Width - 94, 14);
+        public override void Back(Graphics g, RectangleF r) => g.Clear(SystemColors.Window);
+
+        public override void Paint(Graphics g, RectangleF c, Item it)
+        {
+            var t = Track(c);
+            float y = t.Y + t.Height / 2;
+            D.Glyph(g, it.Kind, c.X + 13, y, 22, Ink);
+            D.T(g, it.Name, D.F(Face, 13), Ink, new RectangleF(t.X, c.Y + 8, 210, 20));
+            D.Fill(g, new RectangleF(t.X, t.Y, t.Width * it.Level, t.Height), 0, SystemColors.Highlight);
+            D.Stroke(g, t, 0, Ink, 1.6f);
+            D.Fill(g, new RectangleF(t.X + t.Width * it.Level - 3, t.Y - 5, 6, t.Height + 10), 0, Ink);
+            D.T(g, it.Number, D.F(Face, 15), Ink, new RectangleF(c.Right - 44, y - 12, 40, 24), 1);
         }
     }
 

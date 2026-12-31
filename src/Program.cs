@@ -65,7 +65,7 @@ namespace LetThereBeLight
         readonly MouseProc hookProc;
         IntPtr hook;
         int wheel;
-        bool light, barLight;
+        bool light, barLight, contrast;
         Rectangle iconRect;
 
         public Tray(bool open)
@@ -126,7 +126,7 @@ namespace LetThereBeLight
             if (e.Mode == PowerModes.Suspend) Ui(wake.Suspend);
             if (e.Mode == PowerModes.Resume) Ui(wake.Resume);
         }
-        void OnPreference(object s, UserPreferenceChangedEventArgs e) => Ui(() => { if (light != Settings.Light || barLight != Settings.TaskbarLight) Settings.Announce(); });
+        void OnPreference(object s, UserPreferenceChangedEventArgs e) => Ui(() => { if (light != Settings.Light || barLight != Settings.TaskbarLight || contrast || Settings.Contrast) Settings.Announce(); });
 
         void OnShortcut(int way)
         {
@@ -226,6 +226,7 @@ namespace LetThereBeLight
         {
             light = Settings.Light;
             barLight = Settings.TaskbarLight;
+            contrast = Settings.Contrast;
             var logo = Logos.All[Logos.Find(Settings.Icon)];
             uint dpi = GetDpiForWindow(FindWindow("Shell_TrayWnd", null));
             int size = dpi == 0 ? SystemInformation.SmallIconSize.Width : (int)Math.Round(16 * dpi / 96f);

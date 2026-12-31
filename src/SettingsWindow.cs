@@ -10,14 +10,24 @@ namespace LetThereBeLight
 {
     static class Skin
     {
-        public static bool Light;
-        public static Color Back => Light ? D.C(0xF4F5F9) : D.C(0x15172A);
-        public static Color Field => Light ? Color.White : D.C(0x21243D);
-        public static Color Text => Light ? D.C(0x1A1D33) : D.C(0xF2F3FA);
-        public static Color Dim => Light ? D.C(0x5A6080) : D.C(0xA0A6C6);
-        public static Color Line => Light ? D.C(0xD5D9E6) : D.C(0x363A59);
-        public static Color Accent => Light ? D.C(0xC2571A) : D.C(0xFFB95C);
-        public static Color OnAccent => Light ? Color.White : D.C(0x2A1A10);
+        public static bool Light, Contrast;
+        public static Color Back => Contrast ? SystemColors.Window : Light ? D.C(0xF4F5F9) : D.C(0x15172A);
+        public static Color Field => Contrast ? SystemColors.Window : Light ? Color.White : D.C(0x21243D);
+        public static Color Text => Contrast ? SystemColors.WindowText : Light ? D.C(0x1A1D33) : D.C(0xF2F3FA);
+        public static Color Dim => Contrast ? SystemColors.WindowText : Light ? D.C(0x5A6080) : D.C(0xA0A6C6);
+        public static Color Line => Contrast ? SystemColors.WindowText : Light ? D.C(0xD5D9E6) : D.C(0x363A59);
+        public static Color Accent => Contrast ? SystemColors.Highlight : Light ? D.C(0xC2571A) : D.C(0xFFB95C);
+        public static Color OnAccent => Contrast ? SystemColors.HighlightText : Light ? Color.White : D.C(0x2A1A10);
+        public static Color Mark => Contrast ? SystemColors.WindowText : Accent;
+        public static Color Off => Contrast ? SystemColors.GrayText : D.Mix(Dim, Back, 0.45f);
+        public static Color OffField => Contrast ? SystemColors.Window : D.Mix(Dim, Back, 0.8f);
+        public static Color Focused(Color usual) => Contrast ? SystemColors.Highlight : usual;
+
+        public static void Wear()
+        {
+            Light = Settings.Light;
+            Contrast = Settings.Contrast;
+        }
     }
 
     sealed class SettingsWindow : Form
@@ -352,9 +362,9 @@ namespace LetThereBeLight
 
         void Reskin()
         {
-            Skin.Light = Settings.Light;
+            Skin.Wear();
             BackColor = Skin.Back;
-            int dark = Skin.Light ? 0 : 1;
+            int dark = Skin.Light || Skin.Contrast ? 0 : 1;
             DwmSetWindowAttribute(Handle, 20, ref dark, 4);
             ShowScreens();
             ShowTimes();
@@ -399,7 +409,7 @@ namespace LetThereBeLight
         protected override void OnPaint(PaintEventArgs e)
         {
             D.Quality(e.Graphics);
-            D.T(e.Graphics, Text, D.F(Strong ? "Segoe UI Semibold" : "Segoe UI", Px), Alert ? Skin.Accent : Strong ? Skin.Text : Skin.Dim, ClientRectangle);
+            D.T(e.Graphics, Text, D.F(Strong ? "Segoe UI Semibold" : "Segoe UI", Px), Alert ? Skin.Mark : Strong ? Skin.Text : Skin.Dim, ClientRectangle);
         }
     }
 
@@ -561,7 +571,7 @@ namespace LetThereBeLight
 
         protected void Ring(Graphics g, RectangleF r, float radius)
         {
-            var c = Checked ? Skin.Accent : Focused && ShowFocusCues ? Skin.Text : Over ? Skin.Dim : Skin.Line;
+            var c = Checked ? Skin.Accent : Focused && ShowFocusCues ? Skin.Focused(Skin.Text) : Over ? Skin.Dim : Skin.Line;
             D.Stroke(g, r, radius, c, Checked ? 2.4f : 1.2f);
         }
 
@@ -601,7 +611,7 @@ namespace LetThereBeLight
                 preview = Painter.Render(design, sample, fit, -1, Settings.Auto, "");
             }
             g.DrawImageUnscaled(preview, (int)(r.X + (r.Width - preview.Width) / 2), (int)(r.Y + (r.Height - 26 * s - preview.Height) / 2 + 2 * s));
-            D.T(g, design.Name, D.F(Checked ? "Segoe UI Semibold" : "Segoe UI", 13 * s), Checked ? Skin.Accent : Skin.Text, new RectangleF(r.X, r.Bottom - 27 * s, r.Width, 20 * s), 0);
+            D.T(g, design.Name, D.F(Checked ? "Segoe UI Semibold" : "Segoe UI", 13 * s), Checked ? Skin.Mark : Skin.Text, new RectangleF(r.X, r.Bottom - 27 * s, r.Width, 20 * s), 0);
             Ring(g, r, 10 * s);
         }
 
@@ -618,9 +628,9 @@ namespace LetThereBeLight
 
         protected override void Draw(Graphics g, RectangleF r)
         {
-            var off = D.Mix(Skin.Dim, Skin.Back, 0.45f);
-            D.Fill(g, r, 7, !Checked ? Skin.Field : Enabled ? Skin.Accent : D.Mix(Skin.Dim, Skin.Back, 0.8f));
-            if (Enabled) Ring(g, r, 7); else D.Stroke(g, r, 7, Skin.Line, 1.2f);
+            var off = Skin.Off;
+            D.Fill(g, r, 7, !Checked ? Skin.Field : Enabled ? Skin.Accent : Skin.OffField);
+            if (Enabled) Ring(g, r, 7); else D.Stroke(g, r, 7, Skin.Line, Checked && Skin.Contrast ? 2.4f : 1.2f);
             D.T(g, Text, D.F("Segoe UI Semibold", Px), !Enabled ? off : Checked ? Skin.OnAccent : Skin.Text, r, 0);
         }
     }
@@ -642,7 +652,7 @@ namespace LetThereBeLight
             D.Fill(g, r, 8, Skin.Field);
             Ring(g, r, 8);
             int size = (int)Math.Round(r.Width * 0.27f) * 2;
-            using (var glyph = logo.Glyph(size, Checked ? Skin.Accent : Skin.Text))
+            using (var glyph = logo.Glyph(size, Checked ? Skin.Mark : Skin.Text))
                 g.DrawImage(glyph, new Rectangle((int)(r.X + (r.Width - size) / 2), (int)(r.Y + (r.Height - size) / 2), size, size));
         }
     }
@@ -662,7 +672,7 @@ namespace LetThereBeLight
             D.Quality(g);
             var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
             D.Fill(g, r, r.Height / 2, Checked ? Skin.Accent : Skin.Field);
-            D.Stroke(g, r, r.Height / 2, Focused && ShowFocusCues ? Skin.Text : Checked ? Skin.Accent : Skin.Dim, 1.3f);
+            D.Stroke(g, r, r.Height / 2, Focused && ShowFocusCues ? (Checked ? Skin.Text : Skin.Focused(Skin.Text)) : Checked ? Skin.Accent : Skin.Dim, Skin.Contrast && Focused && ShowFocusCues ? 2.4f : 1.3f);
             D.Disc(g, Checked ? r.Right - r.Height / 2 : r.X + r.Height / 2, r.Y + r.Height / 2, r.Height * 0.3f, Checked ? Skin.OnAccent : Skin.Dim);
         }
     }
@@ -687,7 +697,7 @@ namespace LetThereBeLight
             D.Quality(e.Graphics);
             var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
             D.Fill(e.Graphics, r, 7, Skin.Field);
-            D.Stroke(e.Graphics, r, 7, Focused && ShowFocusCues ? Skin.Text : over ? Skin.Dim : Skin.Line, 1.2f);
+            D.Stroke(e.Graphics, r, 7, Focused && ShowFocusCues ? Skin.Focused(Skin.Text) : over ? Skin.Dim : Skin.Line, Skin.Contrast && (over || Focused && ShowFocusCues) ? 2.4f : 1.2f);
             D.T(e.Graphics, Text, D.F("Segoe UI", Px), Skin.Text, r, 0);
         }
     }
@@ -723,7 +733,7 @@ namespace LetThereBeLight
             ForeColor = Skin.Text;
             if (!IsHandleCreated) return;
             var info = new Info { Size = Marshal.SizeOf(typeof(Info)) };
-            if (GetComboBoxInfo(Handle, ref info)) SetWindowTheme(info.List, Skin.Light ? "Explorer" : "DarkMode_Explorer", null);
+            if (GetComboBoxInfo(Handle, ref info)) SetWindowTheme(info.List, Skin.Light || Skin.Contrast ? "Explorer" : "DarkMode_Explorer", null);
         }
 
         void Close(bool keep)
@@ -792,10 +802,10 @@ namespace LetThereBeLight
             var g = e.Graphics;
             g.Clear(Skin.Back);
             D.Quality(g);
-            var c = Enabled ? Skin.Text : D.Mix(Skin.Dim, Skin.Back, 0.45f);
+            var c = Enabled ? Skin.Text : Skin.Off;
             var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
             D.Fill(g, r, 7, Skin.Field);
-            D.Stroke(g, r, 7, Focused ? Skin.Dim : Skin.Line, 1.2f);
+            D.Stroke(g, r, 7, Focused ? Skin.Focused(Skin.Dim) : Skin.Line, Focused && Skin.Contrast ? 2.4f : 1.2f);
             D.T(g, SelectedItem?.ToString() ?? "", Font, c, new RectangleF(Height * 0.35f, 0, Width - Height * 1.3f, Height));
             float x = Width - Height * 0.5f, y = Height / 2f, a = Height * 0.13f;
             D.Line(g, c, 1.6f, x - a, y - a / 2, x, y + a / 2, true);
@@ -876,7 +886,7 @@ namespace LetThereBeLight
             var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
             D.Fill(e.Graphics, r, 7, Skin.Field);
             D.Stroke(e.Graphics, r, 7, Focused ? Skin.Accent : Skin.Line, Focused ? 2 : 1.2f);
-            D.T(e.Graphics, Shown, D.F("Segoe UI", Px), Enabled ? Skin.Text : D.Mix(Skin.Dim, Skin.Back, 0.45f), r, 0);
+            D.T(e.Graphics, Shown, D.F("Segoe UI", Px), Enabled ? Skin.Text : Skin.Off, r, 0);
         }
 
         protected override AccessibleObject CreateAccessibilityInstance() => new Spoken(this, () => Shown);
@@ -942,10 +952,10 @@ namespace LetThereBeLight
             var g = e.Graphics;
             g.Clear(Skin.Back);
             D.Quality(g);
-            var c = Enabled ? Skin.Text : D.Mix(Skin.Dim, Skin.Back, 0.45f);
+            var c = Enabled ? Skin.Text : Skin.Off;
             var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
             D.Fill(g, r, 7, Skin.Field);
-            D.Stroke(g, r, 7, Focused ? Skin.Dim : Skin.Line, 1.2f);
+            D.Stroke(g, r, 7, Focused ? Skin.Focused(Skin.Dim) : Skin.Line, Focused && Skin.Contrast ? 2.4f : 1.2f);
             D.T(g, Say(Value), D.F("Segoe UI", Px), c, r, 0);
             float y = Height / 2f, a = Height * 0.13f;
             for (int side = -1; side <= 1; side += 2)

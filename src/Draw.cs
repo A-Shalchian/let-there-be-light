@@ -34,7 +34,8 @@ namespace LetThereBeLight
     {
         public const float Pad = 16, Foot = 42, Note = 54;
         public string Name;
-        public bool Light;
+        public bool Light, Flat;
+        public virtual Color Paper => Light ? Color.White : D.C(0x1B1B1F);
         public Color Ink = Color.White;
         public Color Dim = Color.FromArgb(150, 255, 255, 255);
         public Color Edge = Color.FromArgb(40, 255, 255, 255);
@@ -359,14 +360,14 @@ namespace LetThereBeLight
         static void Typing(Graphics g, Design d, RectangleF r, Item it)
         {
             float round = Math.Min(6, d.Radius), y = r.Y + r.Height / 2;
-            D.Fill(g, r, round, d.Light ? Color.White : D.C(0x1B1B1F));
+            D.Fill(g, r, round, d.Paper);
             D.Stroke(g, r, round, d.Ink, 1.6f);
             var font = D.F("Segoe UI Semibold", 14);
             bool fresh = it.Typed.Length == 0;
             string text = fresh ? it.Value.ToString() : it.Typed;
             float wide = g.MeasureString(text, font, 200, StringFormat.GenericTypographic).Width, x = r.X + r.Width / 2;
-            if (fresh) D.Fill(g, new RectangleF(x - wide / 2 - 2, y - 9, wide + 4, 18), Math.Min(2, d.Radius), D.A(d.Ink, 0.3f));
-            D.T(g, text, font, d.Ink, r, 0);
+            if (fresh) D.Fill(g, new RectangleF(x - wide / 2 - 2, y - 9, wide + 4, 18), Math.Min(2, d.Radius), d.Flat ? SystemColors.Highlight : D.A(d.Ink, 0.3f));
+            D.T(g, text, font, d.Flat && fresh ? SystemColors.HighlightText : d.Ink, r, 0);
             if (!fresh) D.Line(g, d.Ink, 1.2f, x + wide / 2 + 2, y - 8, x + wide / 2 + 2, y + 8);
         }
 
@@ -381,28 +382,35 @@ namespace LetThereBeLight
             var strip = Strip(d, n);
             var retry = Button(d, n, Retry, true);
             float round = Math.Min(10, d.Radius);
-            D.Fill(g, strip, round, D.A(d.Ink, hot == Why ? 0.16f : 0.09f));
+            if (d.Flat) D.Stroke(g, strip, round, d.Ink, hot == Why ? 2.4f : 1.2f);
+            else D.Fill(g, strip, round, D.A(d.Ink, hot == Why ? 0.16f : 0.09f));
             float room = retry.X - strip.X - 20;
             D.T(g, note.Title, D.F(d.Face, 13), d.Ink, new RectangleF(strip.X + 12, strip.Y + 6, room, 18));
             D.T(g, note.Text, D.F(d.Face, 12), hot == Why ? d.Ink : d.Dim, new RectangleF(strip.X + 12, strip.Y + 24, room, 18));
-            var ink = note.Busy ? D.A(d.Ink, 0.4f) : d.Ink;
-            if (hot == Retry && !note.Busy) D.Fill(g, retry, Math.Min(8, d.Radius), D.A(d.Ink, 0.16f));
-            D.Stroke(g, retry, Math.Min(8, d.Radius), D.A(ink, 0.45f), 1.2f);
+            var ink = !note.Busy ? d.Ink : d.Flat ? SystemColors.GrayText : D.A(d.Ink, 0.4f);
+            if (d.Flat) D.Stroke(g, retry, Math.Min(8, d.Radius), ink, hot == Retry && !note.Busy ? 2.4f : 1.2f);
+            else
+            {
+                if (hot == Retry && !note.Busy) D.Fill(g, retry, Math.Min(8, d.Radius), D.A(d.Ink, 0.16f));
+                D.Stroke(g, retry, Math.Min(8, d.Radius), D.A(ink, 0.45f), 1.2f);
+            }
             D.T(g, "Retry", D.F(d.Face, 12), ink, retry, 0);
         }
 
         static void Footer(Graphics g, Design d, int n, int hot, bool auto, bool note)
         {
             for (int b = AutoSwitch; b <= Menu; b++)
-                if (hot == b) D.Fill(g, Button(d, n, b, note), Math.Min(6, d.Radius), D.A(d.Ink, 0.13f));
+                if (hot != b) continue;
+                else if (d.Flat) D.Stroke(g, Button(d, n, b, note), Math.Min(6, d.Radius), d.Ink, 1.2f);
+                else D.Fill(g, Button(d, n, b, note), Math.Min(6, d.Radius), D.A(d.Ink, 0.13f));
             var m = Button(d, n, Menu, note);
             for (int i = -1; i <= 1; i++) D.Disc(g, m.X + 14 + i * 5, m.Y + 14, 1.5f, hot == Menu ? d.Ink : d.Dim);
             var r = Button(d, n, AutoSwitch, note);
             var pill = new RectangleF(r.X + 8, r.Y + 7, 26, 14);
             var c = auto || hot == AutoSwitch ? d.Ink : d.Dim;
-            if (auto) D.Fill(g, pill, 7, D.A(d.Ink, 0.3f));
+            if (auto) D.Fill(g, pill, 7, d.Flat ? SystemColors.Highlight : D.A(d.Ink, 0.3f));
             D.Stroke(g, pill, 7, c, 1.3f);
-            D.Disc(g, auto ? pill.Right - 7 : pill.X + 7, pill.Y + 7, 3.6f, c);
+            D.Disc(g, auto ? pill.Right - 7 : pill.X + 7, pill.Y + 7, 3.6f, auto && d.Flat ? SystemColors.HighlightText : c);
             D.T(g, "Auto", D.F(d.Face, 12), c, new RectangleF(pill.Right + 7, r.Y, 40, 28));
         }
 

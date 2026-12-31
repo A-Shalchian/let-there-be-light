@@ -37,6 +37,7 @@ namespace LetThereBeLight
                 case "sun": return CompareSun(args[1]);
                 case "focus": FocusSheet(args[1]); return 0;
                 case "missing": MissingSheet(args[1]); return 0;
+                case "contrast": ContrastSheet(args[1]); return 0;
                 case "levelbar": BarSheet(args[1]); return 0;
                 case "selftest": return SelfTest();
                 case "autotest": return AutoTest();
@@ -177,6 +178,123 @@ namespace LetThereBeLight
                     }
                 sheet.Save(path, ImageFormat.Png);
             }
+        }
+
+        static readonly Dictionary<KnownColor, int> aquatic = new Dictionary<KnownColor, int>
+        {
+            { KnownColor.Window, 0x202020 }, { KnownColor.WindowText, 0xFFFFFF }, { KnownColor.Highlight, 0x8EE3F0 },
+            { KnownColor.HighlightText, 0x263B50 }, { KnownColor.GrayText, 0xA6A6A6 }
+        }, desert = new Dictionary<KnownColor, int>
+        {
+            { KnownColor.Window, 0xFFFAEF }, { KnownColor.WindowText, 0x3D3D3D }, { KnownColor.Highlight, 0x903909 },
+            { KnownColor.HighlightText, 0xFFF5E3 }, { KnownColor.GrayText, 0x676767 }
+        };
+
+        // Changes the system colors of this test program only. Windows keeps its own.
+        static void Wear(Dictionary<KnownColor, int> colors)
+        {
+            bool made = Color.FromKnownColor(KnownColor.Window).A == 255;
+            var table = (int[])typeof(Color).Assembly.GetType("System.Drawing.KnownColorTable").GetField("colorTable", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+            foreach (var c in colors) table[(int)c.Key] = made ? unchecked((int)0xFF000000) | c.Value : 0;
+        }
+
+        static void ContrastSheet(string folder)
+        {
+            Hide();
+            Directory.CreateDirectory(folder);
+            Settings.HighContrast = () => true;
+            foreach (var look in new[] { aquatic, desert })
+            {
+                string name = look == aquatic ? "aquatic" : "desert";
+                Wear(look);
+                Designs.Dress(false);
+                Designs.Dress(true);
+                int[] stops = { -1, 1, Painter.Why, Painter.Retry, 0, 1 };
+                var dell = Screen("a", "DELL U2720Q", false);
+                using (var sheet = new Bitmap(stops.Length * 400, 500))
+                using (var g = Graphics.FromImage(sheet))
+                {
+                    g.Clear(D.C(0x808890));
+                    for (int k = 0; k < stops.Length; k++)
+                    {
+                        var items = Sample(58, 100, 0);
+                        foreach (var item in items) item.Value = (int)item.Shown;
+                        if (k == 4) items[0].Typed = "";
+                        if (k == 5) items[1].Typed = "73";
+                        using (var bmp = Painter.Render(Designs.Now, items, 1, k == 0 ? Painter.Menu : k == 1 ? Painter.Retry : -1, k % 2 == 0, "", Screens.Missing(new List<Display> { dell }, k == 2), stops[k])) g.DrawImageUnscaled(bmp, k * 400 + 4, 4);
+                    }
+                    int x = 20;
+                    foreach (int? level in new int?[] { 0, 64, 100, null })
+                        using (var bar = new Bitmap(LevelBar.SizeAt(1).Width, LevelBar.SizeAt(1).Height, PixelFormat.Format32bppPArgb))
+                        {
+                            LevelBar.Paint(bar, level, 1);
+                            g.DrawImageUnscaled(bar, x, 440);
+                            x += bar.Width + 20;
+                        }
+                    sheet.Save(Path.Combine(folder, "panel-" + name + ".png"), ImageFormat.Png);
+                }
+                Settings.Shortcuts = true;
+                Settings.Hide("m3", true);
+                using (var engine = Fake(Screen("m1", "DELL U2720Q", true, 72), Screen("m2", "LG ULTRAWIDE", false), Screen("m3", "TV", false), Screen("p1", "Laptop", true, 50, true)))
+                using (var hotkeys = new Hotkeys())
+                using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 4000, 4000), 1))
+                {
+                    const int updateUiState = 0x128, showFocus = 0x10002;
+                    window.Show();
+                    SendMessage(window.Handle, updateUiState, (IntPtr)showFocus, IntPtr.Zero);
+                    for (int page = 0; page < SettingsWindow.Tabs.Length; page++)
+                    {
+                        window.Open(page);
+                        foreach (var box in All(window).OfType<TextBox>()) box.BackColor = Color.FromArgb(box.BackColor.ToArgb());
+                        if (page == SettingsWindow.BrightnessPage) All(window).OfType<Switch>().First(b => b.Checked && b.Visible).Select();
+                        Snap(window, Path.Combine(folder, "settings-" + SettingsWindow.Tabs[page].ToLowerInvariant() + "-" + name + ".png"));
+                    }
+                    window.Close();
+                }
+            }
+            Directory.Delete(Settings.Folder, true);
+        }
+
+        static void TestContrast(Action<string, bool> yes)
+        {
+            bool on = false;
+            Settings.HighContrast = () => on;
+            Settings.Theme = "Pillars";
+            using (var engine = Fake(Screen("a", "DELL", true, 40), Screen("p", "Laptop", true, 60, true)))
+            using (var auto = new Auto(engine))
+            using (var flyout = new Flyout(engine, auto))
+            using (var hotkeys = new Hotkeys())
+            using (var window = new SettingsWindow(engine, hotkeys, new Rectangle(0, 0, 4000, 4000), 1))
+            using (var bar = new Bitmap(LevelBar.SizeAt(1).Width, LevelBar.SizeAt(1).Height, PixelFormat.Format32bppPArgb))
+            {
+                Func<string> look = () => ((Design)typeof(Flyout).GetField("look", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(flyout)).Name;
+                Action follow = () => flyout.Redress();
+                Settings.Changed += follow;
+                window.Show();
+                flyout.Sync(true);
+                flyout.Popup(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
+                var usual = flyout.Size;
+                yes("without high contrast the theme shows", look() == "Pillars" && window.BackColor != SystemColors.Window);
+                on = true;
+                Settings.Announce();
+                yes("high contrast changes the open panel and settings", look() == "Contrast" && window.BackColor == SystemColors.Window);
+                yes("the chosen theme is kept", Settings.Theme == "Pillars");
+                var voice = flyout.AccessibilityObject;
+                yes("every part has its place in high contrast", Enumerable.Range(0, voice.GetChildCount()).Select(voice.GetChild).All(p => p.Bounds.Width > 10 && flyout.Bounds.Contains(p.Bounds)));
+                yes("the number is inside its slider in high contrast", Designs.Now.Cell(1, 3).Contains(Designs.Now.Digits(Designs.Now.Cell(1, 3))));
+                LevelBar.Paint(bar, 50, 1);
+                yes("the level bar uses the colors of the user", bar.GetPixel(20, 8).ToArgb() == SystemColors.Window.ToArgb());
+                using (var picture = Painter.Render(Designs.Now, Sample(50, 50, 50), 1, -1, false, ""))
+                    yes("the panel uses the colors of the user", picture.GetPixel((int)Painter.Margin + 5, (int)Painter.Margin + 60).ToArgb() == SystemColors.Window.ToArgb());
+                on = false;
+                Settings.Announce();
+                yes("switching it off brings the theme back", look() == "Pillars" && window.BackColor != SystemColors.Window);
+                Settings.Changed -= follow;
+                window.Close();
+                flyout.Dismiss();
+            }
+            Settings.Theme = "Horizon";
+            Settings.HighContrast = () => false;
         }
 
         static void BarSheet(string path)
@@ -448,6 +566,7 @@ namespace LetThereBeLight
             TestReport(yes);
             TestKeyboard(yes);
             TestPanelKeys(yes);
+            TestContrast(yes);
             TestStill(yes);
             TestTyping(yes);
             TestDifference(yes);
