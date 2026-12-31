@@ -159,7 +159,7 @@ namespace LetThereBeLight
 
         static void FocusSheet(string path)
         {
-            int[] stops = { 0, 1, Painter.Why, Painter.Retry, Painter.AutoSwitch, Painter.Menu };
+            int[] stops = { 0, 1, Painter.Why, Painter.Retry, Painter.AutoSwitch, Painter.Menu, 0, 1 };
             var dell = Screen("a", "DELL U2720Q", false);
             using (var sheet = new Bitmap(stops.Length * 400, Designs.All.Length * 420))
             using (var g = Graphics.FromImage(sheet))
@@ -169,7 +169,11 @@ namespace LetThereBeLight
                     {
                         Designs.Dress(k % 2 == 1);
                         using (var b = new SolidBrush(k % 2 == 0 ? D.C(0x3A4152) : D.C(0xC9D2E0))) g.FillRectangle(b, k * 400, i * 420, 400, 420);
-                        using (var bmp = Painter.Render(Designs.All[i], Sample(58, 82, 34), 1, -1, k % 2 == 0, "", Screens.Missing(new List<Display> { dell }, false), stops[k])) g.DrawImageUnscaled(bmp, k * 400 + 4, i * 420 + 4);
+                        var items = Sample(58, 82, 34);
+                        foreach (var item in items) item.Value = (int)item.Shown;
+                        if (k == 6) items[0].Typed = "";
+                        if (k == 7) items[1].Typed = "100";
+                        using (var bmp = Painter.Render(Designs.All[i], items, 1, -1, k % 2 == 0, "", Screens.Missing(new List<Display> { dell }, false), stops[k])) g.DrawImageUnscaled(bmp, k * 400 + 4, i * 420 + 4);
                     }
                 sheet.Save(path, ImageFormat.Png);
             }
@@ -444,6 +448,7 @@ namespace LetThereBeLight
             TestReport(yes);
             TestKeyboard(yes);
             TestPanelKeys(yes);
+            TestTyping(yes);
             TestDifference(yes);
             TestCommands(yes);
             TestSun(yes);
@@ -2217,6 +2222,96 @@ namespace LetThereBeLight
                 yes("a click on auto leaves the arrows on the slider", Settings.Auto && at() == "DELL" && press(Keys.Up) && level("a") == 50);
                 Settings.Auto = false;
                 yes("escape closes", press(Keys.Escape) && !flyout.Visible);
+            }
+        }
+
+        static void TestTyping(Action<string, bool> yes)
+        {
+            Settings.Auto = false;
+            using (var engine = Fake(Screen("a", "DELL", true, 40), Screen("p", "Laptop", true, 60, true)))
+            using (var auto = new Auto(engine))
+            using (var flyout = new Flyout(engine, auto))
+            {
+                const BindingFlags inside = BindingFlags.NonPublic | BindingFlags.Instance;
+                Func<Keys, bool> press = k => (bool)typeof(Flyout).GetMethod("ProcessCmdKey", inside).Invoke(flyout, new object[] { new Message(), k });
+                Func<string, int> level = id => engine.Snapshot().Find(d => d.Id == id).Value;
+                Action<string, Point> mouse = (what, at) => typeof(Flyout).GetMethod("OnMouse" + what, inside).Invoke(flyout, new object[] { new MouseEventArgs(MouseButtons.Left, 1, at.X, at.Y, 0) });
+                Action<string, int> set = (id, to) => flyout.Change(id, to, false);
+                var voice = flyout.AccessibilityObject;
+                foreach (var design in Designs.All)
+                {
+                    Settings.Theme = design.Name;
+                    flyout.Redress();
+                    flyout.Sync(true);
+                    flyout.Popup(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
+                    set("a", 40);
+                    set("p", 60);
+                    var digits = design.Digits(design.Cell(1, 3));
+                    var number = new Point((int)((digits.X + digits.Width / 2 + Painter.Margin) * flyout.Zoom), (int)((digits.Y + digits.Height / 2 + Painter.Margin) * flyout.Zoom));
+                    yes("the number is inside its slider, " + design.Name, RectangleF.Inflate(design.Cell(1, 3), 8, 4).Contains(digits));
+                    mouse("Down", number);
+                    mouse("Move", new Point(number.X + 1, number.Y));
+                    mouse("Up", number);
+                    yes("a click on the number changes nothing yet, " + design.Name, level("a") == 40 && voice.GetChild(1).Name == "DELL, type a level and press Enter");
+                    yes("typing shows, " + design.Name, press(Keys.D7) && press(Keys.NumPad3) && voice.GetChild(1).Value == "73" && level("a") == 40);
+                    yes("enter sets it, " + design.Name, press(Keys.Enter) && level("a") == 73 && level("p") == 60 && voice.GetChild(1).Name == "DELL" && flyout.Visible);
+                    mouse("Down", number);
+                    mouse("Move", new Point(number.X - 12, number.Y + 12));
+                    mouse("Move", new Point(number.X - 14, number.Y + 14));
+                    mouse("Up", number);
+                    yes("dragging from the number still moves the slider, " + design.Name, level("a") != 73 && voice.GetChild(1).Name == "DELL");
+                    flyout.Dismiss();
+                }
+                Settings.Theme = "Horizon";
+                flyout.Redress();
+                flyout.Popup(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
+                set("a", 40);
+                set("p", 60);
+                press(Keys.Tab);
+                yes("enter on a slider starts typing", press(Keys.Enter) && press(Keys.D5) && voice.GetFocused().Value == "5");
+                yes("escape leaves the level and the panel", press(Keys.Escape) && level("a") == 40 && flyout.Visible && voice.GetFocused().Value == "40%");
+                press(Keys.F2);
+                press(Keys.D1);
+                press(Keys.D0);
+                press(Keys.D1);
+                yes("more than 100 cannot be typed", voice.GetFocused().Value == "10");
+                press(Keys.D0);
+                yes("100 can", voice.GetFocused().Value == "100");
+                press(Keys.Back);
+                press(Keys.Back);
+                press(Keys.Back);
+                press(Keys.Back);
+                yes("backspace takes it away", voice.GetFocused().Value == "40%");
+                yes("enter on nothing changes nothing", press(Keys.Enter) && level("a") == 40 && voice.GetFocused().Name == "DELL");
+                press(Keys.Enter);
+                press(Keys.D0);
+                press(Keys.D0);
+                press(Keys.D7);
+                yes("zeros in front do not count", voice.GetFocused().Value == "7" && press(Keys.Enter) && level("a") == 7);
+                press(Keys.Enter);
+                press(Keys.D9);
+                yes("tab leaves without a change", press(Keys.Tab) && level("a") == 7 && voice.GetFocused().Name == "Laptop" && voice.GetChild(1).Name == "DELL");
+                press(Keys.Shift | Keys.Tab);
+                press(Keys.Enter);
+                press(Keys.D9);
+                flyout.Sync(true);
+                yes("a search does not interrupt typing", voice.GetFocused().Value == "9");
+                Fake(engine, Screen("p", "Laptop", true, 60, true));
+                flyout.Sync(true);
+                yes("a screen that goes away ends it", !Enumerable.Range(0, voice.GetChildCount()).Any(i => voice.GetChild(i).Name.Contains("type a level")) && press(Keys.D5) && level("p") == 50);
+                press(Keys.Enter);
+                press(Keys.D9);
+                flyout.Dismiss();
+                flyout.Popup(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
+                yes("closing forgets what was typed", voice.GetFocused().Name == "Laptop" && level("p") == 50);
+                Fake(engine, Screen("a", "DELL", true, 40), Screen("p", "Laptop", true, 60, true));
+                flyout.Sync(true);
+                voice.GetChild(0).Select(AccessibleSelection.TakeFocus);
+                press(Keys.Enter);
+                press(Keys.D7);
+                press(Keys.D0);
+                yes("typing on all keeps the difference", press(Keys.Enter) && level("a") == 60 && level("p") == 80);
+                yes("escape still closes", press(Keys.Escape) && !flyout.Visible);
             }
         }
 

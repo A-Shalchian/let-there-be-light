@@ -19,6 +19,8 @@ namespace LetThereBeLight
         int hot = -1, active = -1, focus;
         float scale = 1, reveal;
         bool dragging, scanned, looking, hidden, cues;
+        string typing, typed = "";
+        Point? pressed;
         List<Display> missing = new List<Display>();
         Rectangle home;
         Canvas canvas;
@@ -82,6 +84,7 @@ namespace LetThereBeLight
             if (displays.Count > 1) items.Add(new Item { Id = "*", Name = "All", Kind = Kind.All, Value = Spread.Middle(displays.Select(d => d.Value)) });
             foreach (var d in displays) items.Add(new Item { Id = d.Id, Name = Screens.NameOf(d), Kind = d.Internal ? Kind.Laptop : Kind.Monitor, Value = d.Value });
             foreach (var i in items) i.Shown = shown.TryGetValue(i.Id, out float was) ? was : i.Value;
+            if (items.All(i => i.Id != typing)) typing = null;
             bool same = before.SequenceEqual(Stops());
             bool first = before[0] != 0 && items.Count > 0 && focus == before[0];
             if (first || !Stops().Contains(focus)) focus = Stops()[0];
@@ -105,6 +108,7 @@ namespace LetThereBeLight
         {
             Aim(anchor);
             hot = active = -1;
+            typing = null;
             focus = Stops()[0];
             cues = SystemInformation.MenuAccessKeysUnderlined;
             reveal = 0;
@@ -131,6 +135,8 @@ namespace LetThereBeLight
             if (!Visible) return;
             frames.Stop();
             dragging = false;
+            pressed = null;
+            typing = null;
             HiddenAt = DateTime.UtcNow;
             Hide();
             Settings.Flush();
@@ -197,6 +203,7 @@ namespace LetThereBeLight
                 canvas?.Dispose();
                 canvas = new Canvas(size);
             }
+            foreach (var i in items) i.Typed = i.Id == typing ? typed : null;
             Painter.Render(canvas.Bitmap, Designs.All[design], items, scale, hot, Settings.Auto, Screens.Empty(scanned, missing, hidden), Notice, cues ? focus : -1);
             float ease = 1 - (1 - reveal) * (1 - reveal);
             canvas.Show(Handle, new Point(Left, Top + (int)((1 - ease) * 14 * scale)), (byte)(ease * 255));
@@ -279,10 +286,60 @@ namespace LetThereBeLight
         {
             var p = Local(e.Location);
             int hit = Hit(p);
+            StopTyping();
             if (hit < 0) return;
             cues = false;
-            if (hit >= Painter.AutoSwitch) Press(hit);
-            else { active = focus = hit; dragging = true; Drag(p, true); }
+            if (hit >= Painter.AutoSwitch) { Press(hit); return; }
+            active = focus = hit;
+            dragging = true;
+            if (OnNumber(hit, p)) pressed = e.Location; else Drag(p, true);
+        }
+
+        // In some themes the number lies on the slider, so a press there is a click until the pointer moves.
+        bool OnNumber(int part, PointF p)
+        {
+            var d = Designs.All[design];
+            return part >= 0 && part < items.Count && d.Digits(d.Cell(part, items.Count)).Contains(p);
+        }
+
+        void Type(int part)
+        {
+            typing = items[part].Id;
+            typed = "";
+            Draw();
+            Say(AccessibleEvents.NameChange, part);
+        }
+
+        void StopTyping()
+        {
+            if (typing == null) return;
+            int part = items.FindIndex(i => i.Id == typing);
+            typing = null;
+            Draw();
+            Say(AccessibleEvents.NameChange, part);
+        }
+
+        bool TypeKey(Keys key)
+        {
+            int digit = Digit(key), part = items.FindIndex(i => i.Id == typing);
+            if (key == Keys.Escape) StopTyping();
+            else if (key == Keys.Enter)
+            {
+                string level = typed;
+                StopTyping();
+                if (level.Length > 0) Apply(part, int.Parse(level));
+            }
+            else if (key == Keys.Back || digit >= 0)
+            {
+                string next = key != Keys.Back ? typed + digit : typed.Length > 0 ? typed.Substring(0, typed.Length - 1) : typed;
+                if (next.Length > 0) next = int.Parse(next).ToString();
+                if (next.Length > 0 && int.Parse(next) > 100) return true;
+                typed = next;
+                Draw();
+                Say(AccessibleEvents.ValueChange, part);
+            }
+            else return false;
+            return true;
         }
 
         void Press(int button)
@@ -313,6 +370,7 @@ namespace LetThereBeLight
 
         void Land(int stop)
         {
+            StopTyping();
             focus = Stops()[stop];
             cues = true;
             if (Visible) Draw();
@@ -326,14 +384,26 @@ namespace LetThereBeLight
         protected override void OnMouseMove(MouseEventArgs e)
         {
             var p = Local(e.Location);
-            if (dragging && active >= 0 && active < items.Count) { Drag(p, false); return; }
+            if (dragging && active >= 0 && active < items.Count)
+            {
+                if (pressed is Point from && Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) < 5 * scale) return;
+                pressed = null;
+                Drag(p, false);
+                return;
+            }
             int now = Hit(p);
             int button = now >= Painter.AutoSwitch ? now : -1;
-            Cursor = now >= 0 ? Cursors.Hand : Cursors.Default;
+            Cursor = OnNumber(now, p) ? Cursors.IBeam : now >= 0 ? Cursors.Hand : Cursors.Default;
             if (button != hot) { hot = button; Draw(); }
         }
 
-        protected override void OnMouseUp(MouseEventArgs e) => dragging = false;
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            bool click = dragging && pressed != null && active < items.Count;
+            dragging = false;
+            pressed = null;
+            if (click) Type(active);
+        }
 
         protected override void OnMouseLeave(EventArgs e)
         {
@@ -348,18 +418,22 @@ namespace LetThereBeLight
             int hit = Hit(Local(e.Location));
             int step = Notches(ref wheel, e.Delta) * 5;
             if (step == 0) return;
+            StopTyping();
             if (hit >= 0 && hit < items.Count && items[hit].Kind != Kind.All) Apply(hit, items[hit].Value + step);
             else NudgeAll(step);
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
+            const int repeated = 0x40000000;
+            bool held = ((long)msg.LParam & repeated) != 0;
+            if (held && key == Keys.Enter) return true;
+            if (typing != null && TypeKey(key)) return true;
+            StopTyping();
             if (key == Keys.Escape) { Dismiss(); return true; }
             if (key == Keys.F5 && Notice != null) { Retry(); return true; }
             if (key == Keys.Tab) { Hop(1); return true; }
             if (key == (Keys.Shift | Keys.Tab)) { Hop(-1); return true; }
-            const int repeated = 0x40000000;
-            bool held = ((long)msg.LParam & repeated) != 0;
             bool done = focus >= Painter.AutoSwitch ? PressKey(key, held) : SlideKey(key);
             if (!done) return base.ProcessCmdKey(ref msg, key);
             if (!Visible || cues) return true;
@@ -377,8 +451,7 @@ namespace LetThereBeLight
 
         bool SlideKey(Keys key)
         {
-            int digit = key >= Keys.D0 && key <= Keys.D9 ? key - Keys.D0 : key >= Keys.NumPad0 && key <= Keys.NumPad9 ? key - Keys.NumPad0 : -1;
-            int arrow = (key & Keys.Shift) != 0 ? 1 : 5;
+            int digit = Digit(key), arrow = (key & Keys.Shift) != 0 ? 1 : 5;
             var plain = key & ~Keys.Shift;
             if (plain == Keys.Right || plain == Keys.Up) Nudge(arrow);
             else if (plain == Keys.Left || plain == Keys.Down) Nudge(-arrow);
@@ -387,9 +460,12 @@ namespace LetThereBeLight
             else if (key == Keys.Home) Apply(focus, 0);
             else if (key == Keys.End) Apply(focus, 100);
             else if (digit >= 0) Apply(focus, digit == 0 ? 100 : digit * 10);
+            else if (key == Keys.Enter || key == Keys.F2) Type(focus);
             else return false;
             return true;
         }
+
+        static int Digit(Keys key) => key >= Keys.D0 && key <= Keys.D9 ? key - Keys.D0 : key >= Keys.NumPad0 && key <= Keys.NumPad9 ? key - Keys.NumPad0 : -1;
 
         protected override void OnDeactivate(EventArgs e)
         {
@@ -458,6 +534,8 @@ namespace LetThereBeLight
 
             bool Here => panel.Stops().Contains(part);
             Item Slider => part < panel.items.Count ? panel.items[part] : null;
+            bool Typing => Slider != null && Slider.Id == panel.typing;
+            public override string Description => Slider == null ? null : "Press Enter to type a level";
             public override AccessibleObject Parent => parent;
             public override Rectangle Bounds => Here ? panel.Spot(part) : Rectangle.Empty;
             public override string KeyboardShortcut => part == Painter.Retry ? "F5" : null;
@@ -472,13 +550,14 @@ namespace LetThereBeLight
                     if (part == Painter.Menu) return "Settings";
                     if (part == Painter.Retry) return "Retry";
                     if (part == Painter.Why) return panel.Notice?.Title + ": " + panel.Notice?.Text;
-                    return Slider?.Kind == Kind.All ? "All screens" : Slider?.Name;
+                    string name = Slider?.Kind == Kind.All ? "All screens" : Slider?.Name;
+                    return Typing ? name + ", type a level and press Enter" : name;
                 }
             }
 
             public override string Value
             {
-                get => Slider == null ? null : Slider.Value + "%";
+                get => Slider == null ? null : Typing && panel.typed.Length > 0 ? panel.typed : Slider.Value + "%";
                 set { if (int.TryParse((value ?? "").TrimEnd('%', ' '), out int level)) panel.Apply(part, level); }
             }
 

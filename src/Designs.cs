@@ -28,6 +28,7 @@ namespace LetThereBeLight
             Edge = light ? Color.FromArgb(40, 20, 30, 80) : Color.FromArgb(40, 255, 255, 255);
         }
 
+        public override RectangleF Digits(RectangleF c) => new RectangleF(c.Right - 58, c.Y + 7, 50, 24);
         public override RectangleF Track(RectangleF c) => new RectangleF(c.X + 20, c.Y, c.Width - 86, c.Height);
         public override RectangleF Ring(RectangleF c) => new RectangleF(c.X - 4, c.Y - 4, c.Width + 8, c.Height - 2);
         public override void Back(Graphics g, RectangleF r) => D.Grad(g, r, 90, Light ? D.C(0xF5F7FD) : D.C(0x161A33), Light ? D.C(0xDFE5F4) : D.C(0x0C0E1E));
@@ -88,6 +89,7 @@ namespace LetThereBeLight
             accent = light ? D.C(0x005FB8) : D.C(0x60CDFF);
         }
 
+        public override RectangleF Digits(RectangleF c) => new RectangleF(c.Right - 47, c.Y + 26, 46, 24);
         public override RectangleF Track(RectangleF c) => new RectangleF(c.X + 42, c.Y + 36, c.Width - 92, 4);
 
         public override void Back(Graphics g, RectangleF r)
@@ -123,6 +125,7 @@ namespace LetThereBeLight
             Edge = light ? Color.FromArgb(120, 255, 255, 255) : Color.FromArgb(40, 255, 255, 255);
         }
 
+        public override RectangleF Digits(RectangleF c) => new RectangleF(c.Right - 60, c.Y + (c.Height - 10) / 2 - 13, 50, 26);
         public override RectangleF Track(RectangleF c) => new RectangleF(c.X, c.Y, c.Width, c.Height - 10);
         public override RectangleF Ring(RectangleF c) => new RectangleF(c.X - 5, c.Y - 5, c.Width + 10, c.Height);
 
@@ -167,6 +170,7 @@ namespace LetThereBeLight
             Edge = light ? Color.FromArgb(36, 0, 0, 0) : Color.FromArgb(46, 255, 255, 255);
         }
 
+        public override RectangleF Digits(RectangleF c) => new RectangleF(c.X + c.Width / 2 - 25, c.Y + 15, 50, 26);
         public override RectangleF Track(RectangleF c) => new RectangleF(c.X + c.Width / 2 - 36, c.Y + 4, 72, 176);
         public override void Back(Graphics g, RectangleF r) => g.Clear(Light ? D.C(0xEFEFF2) : D.C(0x111113));
 
@@ -203,6 +207,7 @@ namespace LetThereBeLight
             Edge = light ? Color.FromArgb(40, 20, 50, 90) : Color.FromArgb(38, 255, 240, 200);
         }
 
+        public override RectangleF Digits(RectangleF c) => new RectangleF(c.X + c.Width / 2 - 25, c.Y + 117, 50, 26);
         public override RectangleF Track(RectangleF c) => new RectangleF(c.X, c.Y + 8, c.Width, 116);
 
         public override void Back(Graphics g, RectangleF r)
@@ -241,6 +246,7 @@ namespace LetThereBeLight
             Edge = light ? D.C(0x1A1A48) : D.C(0xF8F8F8);
         }
 
+        public override RectangleF Digits(RectangleF c) => new RectangleF(c.Right - 51, c.Y - 1, 48, 21);
         public override RectangleF Track(RectangleF c) => new RectangleF(c.X, c.Y + 22, c.Width, 24);
         public override RectangleF Ring(RectangleF c) => new RectangleF(c.X - 3, c.Y - 4, c.Width + 6, c.Height - 3);
 

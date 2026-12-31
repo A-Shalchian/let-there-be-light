@@ -16,6 +16,7 @@ namespace LetThereBeLight
         public Kind Kind;
         public int Value;
         public float Shown;
+        public string Typed;
         public float Level => Math.Max(0, Math.Min(1, Shown / 100f));
         public string Percent => (int)Math.Round(Shown) + "%";
         public string Number => ((int)Math.Round(Shown)).ToString();
@@ -62,6 +63,7 @@ namespace LetThereBeLight
         }
 
         public virtual RectangleF Track(RectangleF c) => c;
+        public abstract RectangleF Digits(RectangleF c);
         public virtual RectangleF Ring(RectangleF c) => RectangleF.Inflate(c, 6, -3);
 
         public int ValueAt(RectangleF cell, PointF p)
@@ -331,6 +333,7 @@ namespace LetThereBeLight
                     if (note != null) Warn(g, d, n, hot, note);
                     Footer(g, d, n, hot, auto, note != null);
                     if (focus >= 0) Focus(g, d, n, focus, note != null);
+                    for (int i = 0; i < items.Count; i++) if (items[i].Typed != null) Typing(g, d, d.Digits(d.Cell(i, n)), items[i]);
                 }
                 using (var g = Graphics.FromImage(result))
                 {
@@ -351,6 +354,20 @@ namespace LetThereBeLight
                     D.Stroke(g, RectangleF.Inflate(box, -0.5f, -0.5f), d.Radius * scale, d.Edge, 1);
                 }
             }
+        }
+
+        static void Typing(Graphics g, Design d, RectangleF r, Item it)
+        {
+            float round = Math.Min(6, d.Radius), y = r.Y + r.Height / 2;
+            D.Fill(g, r, round, d.Light ? Color.White : D.C(0x1B1B1F));
+            D.Stroke(g, r, round, d.Ink, 1.6f);
+            var font = D.F("Segoe UI Semibold", 14);
+            bool fresh = it.Typed.Length == 0;
+            string text = fresh ? it.Value.ToString() : it.Typed;
+            float wide = g.MeasureString(text, font, 200, StringFormat.GenericTypographic).Width, x = r.X + r.Width / 2;
+            if (fresh) D.Fill(g, new RectangleF(x - wide / 2 - 2, y - 9, wide + 4, 18), Math.Min(2, d.Radius), D.A(d.Ink, 0.3f));
+            D.T(g, text, font, d.Ink, r, 0);
+            if (!fresh) D.Line(g, d.Ink, 1.2f, x + wide / 2 + 2, y - 8, x + wide / 2 + 2, y + 8);
         }
 
         static void Focus(Graphics g, Design d, int n, int at, bool note)
