@@ -7,11 +7,11 @@ namespace LetThereBeLight
 {
     sealed class LevelBar : NativeWindow, IDisposable
     {
-        const int Wide = 248, High = 52, ExclusiveFullScreen = 3;
+        const int Wide = 248, High = 52;
         readonly Timer timer = new Timer { Interval = 1200 };
         Canvas canvas;
 
-        internal Func<bool> GameOpen = () => SHQueryUserNotificationState(out int state) == 0 && state == ExclusiveFullScreen;
+        internal Func<bool> GameOpen = () => FullScreen.Game;
 
         public LevelBar() => timer.Tick += (s, e) => Hide();
 
@@ -78,7 +78,6 @@ namespace LetThereBeLight
             timer.Dispose();
         }
 
-        [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags);
     }
 }

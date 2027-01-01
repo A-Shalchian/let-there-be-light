@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace LetThereBeLight
@@ -49,7 +50,7 @@ namespace LetThereBeLight
             wasOn = Settings.Auto;
             if (!Settings.Auto) { Forget(); return; }
             float daylight = Now();
-            bool fading = daylight > 0 && daylight < 1;
+            bool fading = daylight > 0 && daylight < 1, waiting = FullScreen.Busy;
             if (!fading) held.Clear();
             var screens = engine.Snapshot().Where(d => d.Ok && !Settings.Hidden(d.Id)).ToList();
             foreach (var gone in applied.Keys.Where(id => screens.All(d => d.Id != id)).ToList()) applied.Remove(gone);
@@ -70,7 +71,8 @@ namespace LetThereBeLight
                     Settings.SetLevels(d.Id, day, night);
                 }
                 int target = Blend(day, night, daylight);
-                if (applied.TryGetValue(d.Id, out int last) && (last == target || (fading && Math.Abs(last - target) < 3))) continue;
+                // A screen that lost its level, for example in sleep, has nothing applied and gets it back even during a game.
+                if (applied.TryGetValue(d.Id, out int last) && (waiting || last == target || (fading && Math.Abs(last - target) < 3))) continue;
                 if (engine.Set(d.Id, target, false)) applied[d.Id] = target;
             }
             Settings.Flush();
@@ -95,5 +97,17 @@ namespace LetThereBeLight
         }
 
         public void Dispose() => timer.Dispose();
+    }
+
+    static class FullScreen
+    {
+        const int AnyApp = 2, Exclusive = 3, Presentation = 4;
+
+        internal static Func<int> State = () => SHQueryUserNotificationState(out int state) == 0 ? state : 0;
+
+        public static bool Game => State() == Exclusive;
+        public static bool Busy => State() is int state && state >= AnyApp && state <= Presentation;
+
+        [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
     }
 }

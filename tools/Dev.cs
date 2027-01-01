@@ -553,6 +553,7 @@ namespace LetThereBeLight
             };
             Action<string, bool> yes = (what, got) => check(what, got ? 1 : 0, 1);
             Hide();
+            FullScreen.State = () => 5;
             TestShortcuts(yes);
             TestLevelBar(yes);
             TestMissing(yes);
@@ -564,6 +565,7 @@ namespace LetThereBeLight
             TestWake(yes);
             TestAutoAfterWake(yes);
             TestFirstAuto(yes);
+            TestAutoInGame(yes);
             TestCrashes(yes);
             TestReport(yes);
             TestKeyboard(yes);
@@ -2191,6 +2193,67 @@ namespace LetThereBeLight
                 yes("a screen with saved levels still gets its level", engine.Snapshot()[0].Value == 60);
             }
             Settings.Auto = false;
+        }
+
+        static void TestAutoInGame(Action<string, bool> yes)
+        {
+            var before = FullScreen.State;
+            int state = 5;
+            FullScreen.State = () => state;
+            Settings.Auto = true;
+            foreach (int busy in new[] { 2, 3, 4 })
+            {
+                string a = "gameA" + busy, b = "gameB" + busy, when = ", state " + busy;
+                float light = 1;
+                Settings.SetLevels(a, 80, 40);
+                Settings.SetLevels(b, 60, 20);
+                using (var engine = Fake(Screen(a, "DELL", true, 50), Screen(b, "LG", true, 50)))
+                using (var auto = new Auto(engine) { Now = () => light })
+                {
+                    Func<string, int> level = id => engine.Snapshot().First(d => d.Id == id).Value;
+                    state = 5;
+                    auto.Tick();
+                    yes("auto sets the day level before the game" + when, level(a) == 80 && level(b) == 60);
+                    state = busy;
+                    light = 0.5f;
+                    auto.Tick();
+                    light = 0;
+                    auto.Tick();
+                    yes("auto waits while a game is open" + when, level(a) == 80 && level(b) == 60);
+                    engine.Set(a, 50);
+                    auto.Learn(a, 50);
+                    auto.Tick();
+                    Settings.Levels(a, out int day, out int night);
+                    yes("a slider still works and teaches the night level" + when, level(a) == 50 && day == 80 && night == 50);
+                    state = 5;
+                    auto.Tick();
+                    yes("auto catches up after the game" + when, level(a) == 50 && level(b) == 20);
+                    state = busy;
+                    engine.Set(b, 90);
+                    auto.Missed(b);
+                    auto.Tick();
+                    yes("a screen that lost its level gets it back during a game" + when, level(b) == 20);
+                    Settings.Auto = false;
+                    auto.Tick();
+                    engine.Set(b, 70);
+                    Settings.Auto = true;
+                    auto.Tick();
+                    light = 1;
+                    auto.Tick();
+                    Settings.Levels(b, out day, out night);
+                    yes("turning auto on during a game keeps the level and teaches it once" + when, level(b) == 70 && day == 60 && night == 70);
+                    state = 5;
+                    auto.Tick();
+                    yes("then it catches up too" + when, level(b) == 60);
+                }
+            }
+            foreach (int free in new[] { 0, 1, 5, 6, 7 })
+            {
+                state = free;
+                yes("auto does not wait in state " + free, !FullScreen.Busy);
+            }
+            Settings.Auto = false;
+            FullScreen.State = before;
         }
 
         static int Crash(string folder)
