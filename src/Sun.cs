@@ -55,15 +55,29 @@ namespace LetThereBeLight
     {
         public bool AlwaysUp, AlwaysDown;
         public int Rise, Set;
+
+        public SunTimes NightFrom(int earliest)
+        {
+            var times = this;
+            if (Rise < Set && Set < earliest) times.Set = earliest;
+            return times;
+        }
     }
 
     static class Sun
     {
         const double Rad = Math.PI / 180;
 
-        public static float Daylight(DateTime now, City city)
+        public static SunTimes Chosen(DateTime day)
         {
-            var today = On(now.Date, city, TimeZoneInfo.Local);
+            var times = On(day, Settings.City, TimeZoneInfo.Local);
+            return Settings.NightWaits ? times.NightFrom(Settings.NightFrom) : times;
+        }
+
+        public static float Daylight(DateTime now, City city) => Daylight(now, On(now.Date, city, TimeZoneInfo.Local));
+
+        public static float Daylight(DateTime now, SunTimes today)
+        {
             return today.AlwaysUp ? 1 : today.AlwaysDown ? 0 : Auto.Daylight(now.TimeOfDay.TotalMinutes, today.Rise, today.Set);
         }
 

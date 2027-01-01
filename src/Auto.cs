@@ -30,7 +30,7 @@ namespace LetThereBeLight
                 : Math.Max(0, brightest - (sinceDay - length) / Fade));
         }
 
-        internal Func<float> Now = () => Settings.BySun ? Sun.Daylight(DateTime.Now, Settings.City) : Daylight(DateTime.Now.TimeOfDay.TotalMinutes, Settings.Day, Settings.Night);
+        internal Func<float> Now = () => Settings.BySun ? Sun.Daylight(DateTime.Now, Sun.Chosen(DateTime.Today)) : Daylight(DateTime.Now.TimeOfDay.TotalMinutes, Settings.Day, Settings.Night);
 
         public static int Blend(int day, int night, float daylight) => (int)Math.Round(night + (day - night) * daylight);
 

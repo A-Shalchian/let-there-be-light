@@ -61,7 +61,9 @@ namespace LetThereBeLight
         Switch autoSwitch;
         Segment byClock, bySun;
         CityBox city;
-        Words closest;
+        Words closest, waitsText;
+        Switch waits;
+        Stepper waitsUntil;
         Panel list;
         Words none;
         Control into;
@@ -173,18 +175,26 @@ namespace LetThereBeLight
             into.Controls.Add(closest);
             Time("Day starts", Left0, 102, v => Settings.Day = v);
             Time("Night starts", 280, 102, v => Settings.Night = v);
+            waitsText = new Words { Text = "Night never starts before", Px = P(13), Bounds = R(Left0, 150, 164, 20) };
+            into.Controls.Add(waitsText);
+            waits = new Switch { AccessibleName = waitsText.Text, Bounds = R(690, 148, 44, 24) };
+            waits.CheckedChanged += (o, e) => { if (waits.Checked != Settings.NightWaits) Settings.NightWaits = waits.Checked; };
+            into.Controls.Add(waits);
+            waitsUntil = new Stepper { AccessibleName = "Earliest start of the night", Bounds = R(Left0 + 168, 144, 140, 32), Px = P(13), Say = Clock };
+            waitsUntil.Moved += v => Settings.NightFrom = v;
+            into.Controls.Add(waitsUntil);
             ShowTimes();
 
-            Row("Keyboard shortcuts", "Change every screen from any app. Click a box, then press the keys you want.", 166);
-            var on = new Switch { AccessibleName = "Keyboard shortcuts", Bounds = R(690, 172, 44, 24), Checked = Settings.Shortcuts };
+            Row("Keyboard shortcuts", "Change every screen from any app. Click a box, then press the keys you want.", 210);
+            var on = new Switch { AccessibleName = "Keyboard shortcuts", Bounds = R(690, 216, 44, 24), Checked = Settings.Shortcuts };
             on.CheckedChanged += (o, e) => { Settings.Shortcuts = on.Checked; foreach (var f in fields) f.Enabled = on.Checked; };
             into.Controls.Add(on);
             for (int i = 0; i < 2; i++)
             {
                 float x = Left0 + i * 336;
-                into.Controls.Add(new Words { Text = Hotkeys.Names[i], Px = P(13), Bounds = R(x, 222, 66, 20) });
-                var field = new KeyField(hotkeys, i) { Bounds = R(x + 66, 216, 230, 32), Px = P(13), Enabled = Settings.Shortcuts };
-                var trouble = new Words { Alert = true, Px = P(12), Bounds = R(x + 66, 252, 264, 18) };
+                into.Controls.Add(new Words { Text = Hotkeys.Names[i], Px = P(13), Bounds = R(x, 266, 66, 20) });
+                var field = new KeyField(hotkeys, i) { Bounds = R(x + 66, 260, 230, 32), Px = P(13), Enabled = Settings.Shortcuts };
+                var trouble = new Words { Alert = true, Px = P(12), Bounds = R(x + 66, 296, 264, 18) };
                 fields.Add(field);
                 troubles.Add(trouble);
                 into.Controls.Add(field);
@@ -192,9 +202,11 @@ namespace LetThereBeLight
             }
             ShowTrouble();
 
-            Option("Brightness keys move every screen", "The brightness keys on a laptop change your monitors by the same amount.", 294, Settings.BrightnessKeys, v => Settings.BrightnessKeys = v);
-            Option("Put levels back after sleep", "For screens that lose their level after sleep, a cable change or charging. Auto brightness does this too.", 358, Settings.PutBack, v => Settings.PutBack = v);
+            Option("Brightness keys move every screen", "The brightness keys on a laptop change your monitors by the same amount.", 338, Settings.BrightnessKeys, v => Settings.BrightnessKeys = v);
+            Option("Put levels back after sleep", "For screens that lose their level after sleep, a cable change or charging. Auto brightness does this too.", 402, Settings.PutBack, v => Settings.PutBack = v);
         }
+
+        static string Clock(int minutes) => DateTime.Today.AddMinutes(minutes).ToShortTimeString();
 
         void ShowTimes()
         {
@@ -205,13 +217,18 @@ namespace LetThereBeLight
             byClock.Enabled = bySun.Enabled = city.Enabled = on;
             city.Visible = closest.Visible = sun;
             if (sun && !city.DroppedDown) city.Show(Settings.City);
-            var today = sun ? Sun.On(DateTime.Today, Settings.City, TimeZoneInfo.Local) : new SunTimes { Rise = Settings.Day, Set = Settings.Night };
+            var today = sun ? Sun.Chosen(DateTime.Today) : new SunTimes { Rise = Settings.Day, Set = Settings.Night };
             int always = today.AlwaysUp ? light : today.AlwaysDown ? dark : 0;
-            times[0].Say = v => v == light ? "Light all day" : v == dark ? "Dark all day" : DateTime.Today.AddMinutes(v).ToShortTimeString();
+            times[0].Say = v => v == light ? "Light all day" : v == dark ? "Dark all day" : Clock(v);
             times[1].Say = times[0].Say;
             times[0].Fill(always != 0 ? always : today.Rise, 0, 1439);
             times[1].Fill(always != 0 ? always : today.Set, 0, 1439);
             foreach (var t in times) t.Enabled = on && !sun;
+            waitsText.Visible = waits.Visible = waitsUntil.Visible = sun;
+            waits.Checked = Settings.NightWaits;
+            waits.Enabled = on;
+            waitsUntil.Fill(Settings.NightFrom, Settings.EarliestNight, Settings.LatestNight);
+            waitsUntil.Enabled = on && waits.Checked;
         }
 
         void Option(string title, string note, float y, bool on, Action<bool> set)

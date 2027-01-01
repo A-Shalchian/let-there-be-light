@@ -102,11 +102,11 @@ namespace LetThereBeLight
                             window.Open(page);
                             Snap(window, Path.Combine(folder, "settings-" + SettingsWindow.Tabs[page].ToLowerInvariant() + "-" + look + "-" + scale * 100 + ".png"));
                         }
-                        Settings.Auto = Settings.BySun = true;
+                        Settings.Auto = Settings.BySun = Settings.NightWaits = true;
                         Settings.City = Cities.Find("Toronto, Canada");
                         window.Open(SettingsWindow.BrightnessPage);
                         Snap(window, Path.Combine(folder, "settings-sunrise-" + look + "-" + scale * 100 + ".png"));
-                        Settings.Auto = Settings.BySun = false;
+                        Settings.Auto = Settings.BySun = Settings.NightWaits = false;
                         window.Close();
                     }
             }
@@ -2816,8 +2816,16 @@ namespace LetThereBeLight
                 yes("a year in " + c.Name + " fades without a jump", jump < 0.2f);
             }
 
+            Func<int, int, int, int> night = (rise, set, earliest) => new SunTimes { Rise = rise, Set = set }.NightFrom(earliest).Set;
+            yes("an early night waits for the chosen time", night(at(7, 48), at(16, 43), at(20, 0)) == at(20, 0));
+            yes("a late night stays where it is", night(at(5, 36), at(21, 3), at(20, 0)) == at(21, 3) && night(at(2, 0), at(0, 30), at(20, 0)) == at(0, 30));
+            yes("a day without sun stays dark", new SunTimes { AlwaysDown = true }.NightFrom(at(20, 0)).AlwaysDown && Sun.Daylight(new DateTime(2026, 12, 21, 18, 0, 0), new SunTimes { AlwaysDown = true }.NightFrom(at(20, 0))) == 0);
+            yes("it is light until the chosen time and dark an hour later", Sun.Daylight(new DateTime(2026, 12, 21, 20, 0, 0), winter.NightFrom(at(20, 0))) == 1 && Sun.Daylight(new DateTime(2026, 12, 21, 21, 1, 0), winter.NightFrom(at(20, 0))) == 0);
+            yes("without a chosen time it is dark by then", Sun.Daylight(new DateTime(2026, 12, 21, 19, 29, 0), winter) == 0);
+
             Settings.Auto = false;
             yes("set times are the default", !Settings.BySun);
+            yes("the night does not wait by default", !Settings.NightWaits);
             using (var engine = Fake(Screen("a", "DELL", true, 40)))
             using (var auto = new Auto(engine))
             using (var hotkeys = new Hotkeys())
@@ -2838,6 +2846,20 @@ namespace LetThereBeLight
                 var today = Sun.On(DateTime.Today, toronto, TimeZoneInfo.Local);
                 yes("the times of today are shown", box.SelectedItem == toronto && times[0].Value == today.Rise && times[1].Value == today.Set);
                 yes("auto brightness uses them", auto.Now() == Sun.Daylight(DateTime.Now, toronto));
+                var waits = (Switch)part("waits");
+                var until = (Stepper)part("waitsUntil");
+                yes("the earliest night can be switched on", waits.Visible && waits.Enabled && !waits.Checked && until.Visible && !until.Enabled);
+                waits.Checked = true;
+                var step = typeof(Stepper).GetMethod("Step", BindingFlags.NonPublic | BindingFlags.Instance);
+                step.Invoke(until, new object[] { 5000 });
+                yes("the earliest night is saved", Settings.NightWaits && until.Enabled && Settings.NightFrom == at(23, 0) && until.Value == at(23, 0));
+                yes("the window shows when the night really starts", times[0].Value == today.Rise && times[1].Value == today.NightFrom(at(23, 0)).Set && times[1].Value >= at(23, 0));
+                var late = Sun.Chosen(DateTime.Today);
+                yes("auto brightness waits for it too", late.Set == times[1].Value && Math.Abs(auto.Now() - Sun.Daylight(DateTime.Now, late)) < 0.02f);
+                step.Invoke(until, new object[] { -5000 });
+                yes("a time before noon cannot be picked", Settings.NightFrom == at(12, 0));
+                waits.Checked = false;
+                yes("switching it off brings the sunset back", !Settings.NightWaits && !until.Enabled && times[1].Value == today.Set);
                 var press = typeof(CityBox).GetMethod("OnKeyPress", BindingFlags.NonPublic | BindingFlags.Instance);
                 foreach (char k in "tehr") press.Invoke(box, new object[] { new KeyPressEventArgs(k) });
                 yes("a half typed name is not saved yet", Settings.City == toronto);
@@ -2849,7 +2871,7 @@ namespace LetThereBeLight
                 settle();
                 yes("a day without a sunrise is said", times[0].Value < 0 == (Sun.On(DateTime.Today, tromso, TimeZoneInfo.Local).AlwaysUp || Sun.On(DateTime.Today, tromso, TimeZoneInfo.Local).AlwaysDown) && times[0].Say(-1) == "Light all day" && times[0].Say(-2) == "Dark all day");
                 ((Segment)part("byClock")).Checked = true;
-                yes("set times come back as they were", !Settings.BySun && times[0].Value == Settings.Day && times[0].Enabled && !box.Visible);
+                yes("set times come back as they were", !Settings.BySun && times[0].Value == Settings.Day && times[0].Enabled && !box.Visible && !waits.Visible && !until.Visible);
                 window.Close();
             }
             Settings.Auto = false;
@@ -2858,7 +2880,7 @@ namespace LetThereBeLight
         // Pictures draw controls in another order than a real window, so they do not show what lies on top.
         static void TestLayout(Action<string, bool> yes)
         {
-            Settings.Shortcuts = true;
+            Settings.Shortcuts = Settings.BySun = true;
             foreach (float scale in new[] { 1f, 1.5f })
                 using (var engine = Fake(Screen("a", "DELL", true, 40), Screen("b", "LG", false), Screen("c", "TV", true, 10), Screen("d", "BENQ", true, 10), Screen("e", "ACER", true, 10), Screen("p", "Laptop", true, 50, true)))
                 using (var hotkeys = new Hotkeys())
@@ -2878,7 +2900,7 @@ namespace LetThereBeLight
                     }
                     window.Close();
                 }
-            Settings.Shortcuts = false;
+            Settings.Shortcuts = Settings.BySun = false;
         }
 
         static bool TooLong(Words w)
