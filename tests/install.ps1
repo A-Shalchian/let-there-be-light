@@ -14,7 +14,7 @@ $saved = "$env:APPDATA\LetThereBeLight\settings.ini"
 $keep = if (Test-Path $saved) { Get-Content $saved -Raw }
 $hadStartup = [bool](Get-ItemProperty $run).LetThereBeLight
 $hadPin = Get-Pin
-function Set-Pin($on) { Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | Where-Object { $_.GetValue('ExecutablePath') -eq $exe } | Set-ItemProperty -Name IsPromoted -Value $on -Type DWord }
+function Set-Pin($on) { Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | Where-Object { $_.GetValue('ExecutablePath') -eq $exe } | ForEach-Object { Set-ItemProperty $_.PSPath IsPromoted $on -Type DWord } }
 $report = @(
     Invoke-App $setup '/S'; Start-Sleep 2; Show 'installed'
     Invoke-App $exe '--uninstall /S'; Start-Sleep 4; Show 'removed'
