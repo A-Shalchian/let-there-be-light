@@ -570,6 +570,7 @@ namespace LetThereBeLight
             TestReport(yes);
             TestKeyboard(yes);
             TestPanelKeys(yes);
+            TestSilent(yes);
             TestContrast(yes);
             TestStill(yes);
             TestTyping(yes);
@@ -2772,6 +2773,17 @@ namespace LetThereBeLight
                 var after = spread.Move(at(0, 15), 25);
                 yes("scrolling after the laptop keys knows the difference too", after["a"] == 10 && after["p"] == 40);
             }
+        }
+
+        static void TestSilent(Action<string, bool> yes)
+        {
+            string[] none = { "/S" }, noPin = { "/S", "/NOPIN" }, noStartup = { "/S", "/NOSTARTUP" };
+            yes("a first silent install does not start with windows", !Silent.Startup(none, false));
+            yes("a first silent install leaves the clock alone", Silent.Launch(none, null) == "--tray");
+            yes("a silent update keeps starting with windows", Silent.Startup(none, true));
+            yes("a silent update keeps the pin", Silent.Launch(none, 1) == "--tray --pin");
+            yes("a silent update keeps the pin off", Silent.Launch(none, 0) == "--tray --unpin");
+            yes("a silent install can still switch both off", !Silent.Startup(noStartup, true) && Silent.Launch(noPin, 1) == "--tray --unpin");
         }
 
         static void TestCommands(Action<string, bool> yes)

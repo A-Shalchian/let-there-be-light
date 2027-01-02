@@ -29,8 +29,8 @@ namespace LetThereBeLight
             {
                 try
                 {
-                    Install(!args.Contains("/NOSTARTUP") && StartupChoice());
-                    if (!args.Contains("/NOLAUNCH")) Process.Start(Exe, Launch(!args.Contains("/NOPIN") && PinChoice()));
+                    Install(Silent.Startup(args, Starts));
+                    if (!args.Contains("/NOLAUNCH")) Process.Start(Exe, Silent.Launch(args, Pin.State(Exe)));
                     return 0;
                 }
                 catch (Exception e) when (Refused(e)) { return 1; }
@@ -72,11 +72,11 @@ namespace LetThereBeLight
         static bool PinChoice() => Pin.State(Exe) != 0;
         static string Launch(bool pin) => pin ? "--tray --pin" : "--tray --unpin";
 
+        static bool Starts { get { using (var run = Registry.CurrentUser.OpenSubKey(RunKey)) return run?.GetValue("LetThereBeLight") != null; } }
+
         static bool StartupChoice()
         {
-            using (var entry = Registry.CurrentUser.OpenSubKey(UninstallKey))
-            using (var run = Registry.CurrentUser.OpenSubKey(RunKey))
-                return entry == null || run?.GetValue("LetThereBeLight") != null;
+            using (var entry = Registry.CurrentUser.OpenSubKey(UninstallKey)) return entry == null || Starts;
         }
 
         sealed class Window : Form
