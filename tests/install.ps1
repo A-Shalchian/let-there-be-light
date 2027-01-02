@@ -7,7 +7,7 @@ $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LetThereBeLi
 function Get-Pin { (Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | Get-ItemProperty | Where-Object ExecutablePath -eq $exe).IsPromoted }
 function Show($when) {
     $running = @(Get-Process LetThereBeLight -ErrorAction SilentlyContinue | Where-Object Path -eq $exe).Count
-    "$when | exe $(Test-Path $exe) | start menu $(Test-Path $link) | startup $([bool](Get-ItemProperty $run).LetThereBeLight) | uninstall entry $(Test-Path $entry) | running $running | pinned $(Get-Pin)"
+    "$when | exe $(Test-Path $exe) | start menu $(Test-Path $link) | startup $([bool](Get-ItemProperty $run).LetThereBeLight) | uninstall entry $(Test-Path $entry) | by $((Get-ItemProperty $entry -ErrorAction SilentlyContinue).Publisher) | running $running | pinned $(Get-Pin)"
 }
 function Invoke-App($path, $arguments) { (Start-Process $path $arguments -PassThru).WaitForExit(20000) | Out-Null }
 $saved = "$env:APPDATA\LetThereBeLight\settings.ini"
