@@ -59,7 +59,7 @@ picker.addEventListener('change', async () => {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
     const code = [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
     result.textContent = code === expected
-      ? 'It matches. This is the 1.1.0 installer from this site.'
+      ? 'It matches. This is the 1.1.1 installer from this site.'
       : `${file.name} does not match. Do not open it. Download the installer again and check the new file.`;
   } catch {
     result.textContent = 'The browser could not read that file. Try the PowerShell command below.';

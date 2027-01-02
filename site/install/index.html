@@ -44,7 +44,7 @@
         "@type": "HowToStep",
         "position": 1,
         "name": "Download the installer",
-        "text": "On your PC, press Download for Windows at the top of this page, or download it here. It is one file, about 310 KB, called LetThereBeLight-Setup.exe.",
+        "text": "On your PC, press Download for Windows at the top of this page, or download it here. It is one file, about 330 KB, called LetThereBeLight-Setup.exe.",
         "url": "https://light.itsarash.dev/install#step-1"
       },
       {
@@ -93,7 +93,7 @@
         "@type": "HowToStep",
         "position": 8,
         "name": "Set your brightness",
-        "text": "Click the sun. The panel shows one slider for each screen. With more than one screen you also get a slider called All, which sets them together.",
+        "text": "Click the sun. The panel shows one slider for each screen. With more than one screen you also get a slider called All, which moves them together.",
         "url": "https://light.itsarash.dev/install#step-8"
       }
     ]
@@ -138,7 +138,7 @@
           <button type="button" class="button" id="send" hidden>Send the link to your PC</button>
         </div>
         <p class="get"><a class="button" href="/LetThereBeLight-Setup.exe" download>Download for Windows</a></p>
-        <p class="small">Version 1.1.0, about 310 KB, free.</p>
+        <p class="small">Version 1.1.1, about 330 KB, free.</p>
         <nav class="jump" aria-label="On this page">
           <a href="#smart-app-control">Smart App Control</a>
           <a href="#update">Update</a>
@@ -179,7 +179,7 @@
           <li id="step-1" class="solo">
             <div>
               <h3><span>1</span>Download the installer</h3>
-              <p>On your PC, press Download for Windows at the top of this page, or <a href="/LetThereBeLight-Setup.exe" download>download it here</a>. It is one file, about 310 KB, called LetThereBeLight-Setup.exe.</p>
+              <p>On your PC, press Download for Windows at the top of this page, or <a href="/LetThereBeLight-Setup.exe" download>download it here</a>. It is one file, about 330 KB, called LetThereBeLight-Setup.exe.</p>
               <p>If the browser holds the file back, see <a href="#browser">the browser will not keep the file</a>.</p>
               <label class="tick"><input type="checkbox" id="tick-1">I have the file</label>
             </div>
@@ -316,7 +316,7 @@
           <li id="step-8">
             <div>
               <h3><span>8</span>Set your brightness</h3>
-              <p>Click the sun. The panel shows one slider for each screen. With more than one screen you also get a slider called All, which sets them together.</p>
+              <p>Click the sun. The panel shows one slider for each screen. With more than one screen you also get a slider called All, which moves them together.</p>
               <p>Drag a slider and watch that screen. If one of your monitors is missing, the panel says so and gives the likely reason. <a href="#missing">See how to fix it</a>.</p>
               <label class="tick"><input type="checkbox" id="tick-8">My screens look right</label>
             </div>
@@ -334,7 +334,7 @@
       <div>
         <p>Smart App Control is a Windows 11 setting that blocks apps Windows cannot vouch for. This installer is not code signed, so Windows blocks it and does not offer Run anyway. <a href="https://support.microsoft.com/en-us/topic/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003">Microsoft says</a> there is no way to let a single app through.</p>
         <p>To see if it is on, open Windows Security, then App &amp; browser control, then Smart App Control settings.</p>
-        <p>If it is on, you cannot install version 1.1.0 on that PC. Please leave Smart App Control as it is, because it protects the whole PC. You can still set a monitor's brightness with the monitor's own buttons, and a laptop screen with the slider in Windows Quick Settings.</p>
+        <p>If it is on, you cannot install version 1.1.1 on that PC. Please leave Smart App Control as it is, because it protects the whole PC. You can still set a monitor's brightness with the monitor's own buttons, and a laptop screen with the slider in Windows Quick Settings.</p>
       </div>
     </section>
 
@@ -344,11 +344,11 @@
         <dl>
           <div><dt>Scroll over the sun</dt><dd>Point at the icon and turn the mouse wheel. Every screen gets brighter or darker, and the panel stays closed.</dd></div>
           <div><dt>Press the three dots</dt><dd>They open Settings, where you choose one of six themes, a light or dark look and one of 16 tray icons.</dd></div>
-          <div><dt>Switch on Auto</dt><dd>Your screens fade between a day level and a night level. Day starts at 7:00 and night at 19:00 until you change the times in Settings. You can also pick a city there and follow its sunrise and sunset. Auto goes by the clock and does not sense the light in your room.</dd></div>
+          <div><dt>Switch on Auto</dt><dd>Your screens fade between a day level and a night level. Day starts at 7:00 and night at 19:00 until you change the times in Settings. You can also pick a city there and follow its sunrise and sunset, with a time that night never starts before. Auto waits while a game or a presentation fills the screen. It goes by the clock and does not sense the light in your room.</dd></div>
           <div><dt>Right-click the sun</dt><dd>The menu has Settings, Keep next to the clock, Find screens again and Quit.</dd></div>
-          <div><dt>Turn on shortcuts</dt><dd>In Settings, under Brightness, pick two key combinations that make every screen brighter or darker from any app.</dd></div>
+          <div><dt>Turn on shortcuts</dt><dd>In Settings, under Brightness, pick key combinations that make every screen brighter or darker from any app. A third one can open and close the sliders.</dd></div>
           <div><dt>Name and limit your screens</dt><dd>In Settings, under Screens, you can rename a screen, hide it, or give it a lowest and highest level.</dd></div>
-          <div><dt>Use the keyboard</dt><dd>In the panel, Tab moves between the parts and the arrow keys change a level. It works with a screen reader.</dd></div>
+          <div><dt>Use the keyboard</dt><dd>In the panel, Tab moves between the parts and the arrow keys change a level by 5, or by 1 while you hold Shift. Press Enter to type a level. It works with a screen reader.</dd></div>
           <div><dt>Use it in scripts</dt><dd>The app takes commands such as <code>--set 40</code>. <a href="https://github.com/A-Shalchian/let-there-be-light#commands-for-scripts">The list is on GitHub</a>.</dd></div>
         </dl>
       </div>
@@ -359,7 +359,7 @@
       <div>
         <p>The app does not check for updates. To get a new version, download the installer from this page and run it again. You do not have to uninstall first.</p>
         <p>The installer closes the running app, replaces it and starts it again. Your settings and brightness levels stay.</p>
-        <p>The version here is 1.1.0. To see which one you have, open Windows Settings, then Apps, then Installed apps, and find Let There Be Light. New versions are listed on <a href="https://github.com/A-Shalchian/let-there-be-light/releases">the GitHub releases page</a>.</p>
+        <p>The version here is 1.1.1. To see which one you have, open Windows Settings, then Apps, then Installed apps, and find Let There Be Light. New versions are listed on <a href="https://github.com/A-Shalchian/let-there-be-light/releases">the GitHub releases page</a>.</p>
       </div>
     </section>
 
@@ -438,7 +438,7 @@
             <p>The rest of that line is the reason Windows gave. Restart the PC and run the installer again.</p>
           </div>
         </details>
-        <p>Still stuck? <a href="https://github.com/A-Shalchian/let-there-be-light/issues">Open an issue on GitHub</a>. In the app's settings, under Screens, press "Copy report" and paste it there. It names your monitor, graphics driver and Windows version, and leaves out your user name and serial numbers.</p>
+        <p>Still stuck? <a href="https://github.com/A-Shalchian/let-there-be-light/issues">Open an issue on GitHub</a>. In the app's settings, under Screens, press "Copy report" and paste it there. It names your monitor, graphics driver and Windows version, lists the last crashes of the app, and leaves out your user name and serial numbers.</p>
       </div>
     </section>
 
@@ -446,7 +446,7 @@
       <h2>Check the file</h2>
       <div>
         <p>Every file has a code called a SHA-256. If yours matches this one, you have the same file as the one on this site.</p>
-        <code class="hash" id="hash">a3b259aaec32bfa17a938f8cee0f102fbbe0e8e29f13b60f144edbfdcf8f90e6</code>
+        <code class="hash" id="hash">a1c89f8fba2d8830e20b626fef76e1299a8d7e7af1fc68fc706736279cafd87d</code>
         <div id="checker" hidden>
           <span class="button pick">Choose the downloaded file<input type="file" id="file" accept=".exe" aria-label="Choose the downloaded file"></span>
           <p class="small">Your browser does the check on this device. The file is not uploaded.</p>

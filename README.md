@@ -10,17 +10,18 @@ A brightness slider for every screen on Windows, behind one sun icon next to the
 
 - Sets the brightness of laptop screens and external monitors. External monitors need DDC/CI, which is usually on in the monitor's own menu.
 - Rename or hide a screen in settings, or give it a lowest and highest level.
-- Shows screens that do not answer, with a Retry button and the reason: HDR, a USB dock, a missing driver, Remote Desktop, or DDC/CI that is probably off. A report you can copy helps when you ask for help. It leaves out your user name, the computer name, file paths, serial numbers, and the names you gave your screens.
-- Click the sun to open the sliders, or scroll over it to change every screen.
+- Shows screens that do not answer, with a Retry button and the reason: HDR, a USB dock, a missing driver, Remote Desktop, or DDC/CI that is probably off. A report you can copy helps when you ask for help. It includes the last crashes of the app and leaves out your user name, the computer name, file paths, serial numbers, and the names you gave your screens.
+- Click the sun to open the sliders, or scroll over it to change every screen. Changes to every screen keep the difference between them.
+- Click the number on a slider to type an exact level.
 - On Windows 11, the installer keeps the sun next to the clock. You can turn that off in the installer, the settings or the right click menu.
-- Turn on keyboard shortcuts in settings to change every screen from any app.
-- The sliders work from the keyboard and with a screen reader. Tab moves between the parts. An arrow key changes a level by 5, Page Up and Page Down by 20. Home and End go to 0% and 100%. A number key sets that level: 4 is 40% and 0 is 100%.
+- Turn on keyboard shortcuts in settings to change every screen from any app. A third shortcut can open and close the sliders.
+- The sliders work from the keyboard and with a screen reader. Tab moves between the parts. An arrow key changes a level by 5, or by 1 with Shift. Page Up and Page Down change it by 20. Home and End go to 0% and 100%. A number key sets that level: 4 is 40% and 0 is 100%. Enter lets you type a level.
 - The brightness keys on a laptop move your monitors too.
-- Puts a monitor back to its level when it forgets it after sleep.
-- Auto brightness fades between a day level and a night level at times you set, or at sunrise and sunset in the city you pick. The app works those times out by itself, without the internet. It goes by the clock, not by the light in the room.
-- Six themes, each dark or light, and 16 tray icons.
+- Puts a screen back to its level when it loses it after sleep, or when you plug in or unplug the charger of a laptop.
+- Auto brightness fades between a day level and a night level at times you set, or at sunrise and sunset in the city you pick. The app works those times out by itself, without the internet. Night can wait until a time you pick. It goes by the clock, not by the light in the room, and waits while a game or a presentation fills the screen.
+- Six themes, each dark or light, and 16 tray icons. In high contrast mode it uses your Windows colors.
 
-The installer is about 310 KB. It is not code signed, so Windows may show a warning.
+The installer is about 330 KB. It is not code signed, so Windows may show a warning.
 
 ## Commands for scripts
 
