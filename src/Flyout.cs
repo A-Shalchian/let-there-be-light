@@ -125,13 +125,18 @@ namespace LetThereBeLight
             foreach (var i in items) i.Shown = i.Value;
         }
 
-        public void Popup(Rectangle anchor)
+        public void Toggle(Rectangle anchor)
+        {
+            if (Visible) Dismiss(); else Popup(anchor, true);
+        }
+
+        public void Popup(Rectangle anchor, bool byKey = false)
         {
             Aim(anchor);
             hot = active = -1;
             typing = null;
             focus = Stops()[0];
-            cues = SystemInformation.MenuAccessKeysUnderlined;
+            cues = byKey || SystemInformation.MenuAccessKeysUnderlined;
             reveal = 0;
             if (!Moves()) Settle();
             Place();

@@ -189,21 +189,22 @@ namespace LetThereBeLight
             var on = new Switch { AccessibleName = "Keyboard shortcuts", Bounds = R(690, 216, 44, 24), Checked = Settings.Shortcuts };
             on.CheckedChanged += (o, e) => { Settings.Shortcuts = on.Checked; foreach (var f in fields) f.Enabled = on.Checked; };
             into.Controls.Add(on);
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < Hotkeys.Names.Length; i++)
             {
-                float x = Left0 + i * 336;
-                into.Controls.Add(new Words { Text = Hotkeys.Names[i], Px = P(13), Bounds = R(x, 266, 66, 20) });
-                var field = new KeyField(hotkeys, i) { Bounds = R(x + 66, 260, 230, 32), Px = P(13), Enabled = Settings.Shortcuts };
-                var trouble = new Words { Alert = true, Px = P(12), Bounds = R(x + 66, 296, 264, 18) };
+                float x = Left0 + i % 2 * 336, y = 260 + i / 2 * 58;
+                into.Controls.Add(new Words { Text = Hotkeys.Names[i], Px = P(13), Bounds = R(x, y + 6, 66, 20) });
+                var field = new KeyField(hotkeys, i) { Bounds = R(x + 66, y, 230, 32), Px = P(13), Enabled = Settings.Shortcuts };
+                var trouble = new Words { Alert = true, Px = P(12), Bounds = R(x + 66, y + 36, 264, 18) };
                 fields.Add(field);
                 troubles.Add(trouble);
                 into.Controls.Add(field);
                 into.Controls.Add(trouble);
             }
+            into.Controls.Add(new Words { Text = "Opens and closes the sliders. Press Delete in the box for no keys.", Px = P(12), Bounds = R(Left0 + 336, 325, 370, 18) });
             ShowTrouble();
 
-            Option("Brightness keys move every screen", "The brightness keys on a laptop change your monitors by the same amount.", 338, Settings.BrightnessKeys, v => Settings.BrightnessKeys = v);
-            Option("Put levels back after sleep", "For screens that lose their level after sleep, a cable change or charging. Auto brightness does this too.", 402, Settings.PutBack, v => Settings.PutBack = v);
+            Option("Brightness keys move every screen", "The brightness keys on a laptop change your monitors by the same amount.", 396, Settings.BrightnessKeys, v => Settings.BrightnessKeys = v);
+            Option("Put levels back after sleep", "For screens that lose their level after sleep, a cable change or charging. Auto brightness does this too.", 460, Settings.PutBack, v => Settings.PutBack = v);
         }
 
         static string Clock(int minutes) => DateTime.Today.AddMinutes(minutes).ToShortTimeString();
@@ -363,7 +364,7 @@ namespace LetThereBeLight
 
         void ShowTrouble()
         {
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < troubles.Count; i++)
             {
                 troubles[i].Text = hotkeys.Trouble(i);
                 fields[i].Explain(troubles[i].Text);
@@ -872,7 +873,8 @@ namespace LetThereBeLight
             AccessibleRole = AccessibleRole.HotkeyField;
         }
 
-        string Shown => Settings.Shortcut(which).ToString();
+        bool Chosen => Settings.Shortcut(which).Good;
+        string Shown => Chosen ? Settings.Shortcut(which).ToString() : "Not set";
 
         public void Explain(string trouble)
         {
@@ -887,7 +889,12 @@ namespace LetThereBeLight
             var keys = Hotkey.Pressed(data);
             bool leave = keys.Key == Keys.Tab && (keys.Mods & ~Hotkey.Shift) == 0 || keys.Key == Keys.Escape && keys.Mods == 0 || data == (Keys.Alt | Keys.F4);
             if (leave) return base.ProcessCmdKey(ref msg, data);
-            if (!Hotkey.IsModifier(keys.Key) && hotkeys.Offer(which, keys)) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+            if (which == Hotkeys.Panel && (data == Keys.Delete || data == Keys.Back))
+            {
+                hotkeys.Clear(which);
+                AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+            }
+            else if (!Hotkey.IsModifier(keys.Key) && hotkeys.Offer(which, keys)) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
             return true;
         }
 
@@ -903,7 +910,7 @@ namespace LetThereBeLight
             var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
             D.Fill(e.Graphics, r, 7, Skin.Field);
             D.Stroke(e.Graphics, r, 7, Focused ? Skin.Accent : Skin.Line, Focused ? 2 : 1.2f);
-            D.T(e.Graphics, Shown, D.F("Segoe UI", Px), Enabled ? Skin.Text : Skin.Off, r, 0);
+            D.T(e.Graphics, Shown, D.F("Segoe UI", Px), !Enabled ? Skin.Off : Chosen ? Skin.Text : Skin.Dim, r, 0);
         }
 
         protected override AccessibleObject CreateAccessibilityInstance() => new Spoken(this, () => Shown);

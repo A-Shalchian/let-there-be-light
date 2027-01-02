@@ -98,6 +98,7 @@ namespace LetThereBeLight
             engine.WriteFailed += id => Ui(() => auto.Missed(id));
             engine.Forgot += id => Ui(() => auto.Missed(id));
             hotkeys.Pressed += OnShortcut;
+            hotkeys.Toggled += () => flyout.Toggle(Anchor());
             hotkeys.Apply();
             foreach (string id in Settings.LimitedScreens) engine.Limit(id, Settings.Limits(id), false);
             Remind();
@@ -191,7 +192,7 @@ namespace LetThereBeLight
             menu.Items.Add("Find screens again", null, (s, e) => engine.Search());
             var missing = Screens.Missing(Screens.InUse(engine).Where(d => !d.Ok).ToList(), false);
             if (missing != null) menu.Items.Add(missing.Title.Replace("&", "&&") + ": " + missing.Text, null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(SettingsWindow.ScreensPage); });
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < Hotkeys.Names.Length; i++)
                 if (hotkeys.Trouble(i).Length > 0) menu.Items.Add("Shortcut off: " + hotkeys.Trouble(i), null, (s, e) => { flyout.Aim(Anchor()); OpenSettings(SettingsWindow.BrightnessPage); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit", null, (s, e) => Application.Exit());

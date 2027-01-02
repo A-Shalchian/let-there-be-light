@@ -101,8 +101,9 @@ namespace LetThereBeLight
         public static int NightFrom { get => Math.Max(EarliestNight, Math.Min(LatestNight, Minutes("nightfrom", 20 * 60))); set => Choose("nightfrom", value.ToString()); }
 
         public static bool Shortcuts { get => Get("shortcuts", "0") == "1"; set => Choose("shortcuts", value ? "1" : "0"); }
-        public static Hotkey Shortcut(int which) => Hotkey.Load(Get(which == 0 ? "brighter" : "dimmer", ""), Hotkeys.Suggested[which]);
-        public static void SetShortcut(int which, Hotkey keys) => Choose(which == 0 ? "brighter" : "dimmer", keys.Save());
+        static readonly string[] shortcutKeys = { "brighter", "dimmer", "sliders" };
+        public static Hotkey Shortcut(int which) => Hotkey.Load(Get(shortcutKeys[which], ""), Hotkeys.Suggested[which]);
+        public static void SetShortcut(int which, Hotkey keys) => Choose(shortcutKeys[which], keys.Good ? keys.Save() : null);
 
         public static bool BrightnessKeys { get => Get("keys", "1") == "1"; set => Choose("keys", value ? "1" : "0"); }
         public static bool PutBack { get => Get("putback", "1") == "1"; set => Choose("putback", value ? "1" : "0"); }

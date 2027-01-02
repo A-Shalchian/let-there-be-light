@@ -64,16 +64,16 @@ namespace LetThereBeLight
 
     sealed class Hotkeys : NativeWindow, IDisposable
     {
-        public const int Step = 5;
-        public static readonly string[] Names = { "Brighter", "Dimmer" };
-        public static readonly Hotkey[] Suggested = { new Hotkey(Hotkey.Ctrl | Hotkey.Alt, Keys.PageUp), new Hotkey(Hotkey.Ctrl | Hotkey.Alt, Keys.PageDown) };
-        readonly Hotkey[] held = new Hotkey[2];
-        readonly string[] trouble = { "", "" };
-        readonly int[] last = new int[2];
+        public const int Step = 5, Panel = 2;
+        public static readonly string[] Names = { "Brighter", "Dimmer", "Sliders" };
+        public static readonly Hotkey[] Suggested = { new Hotkey(Hotkey.Ctrl | Hotkey.Alt, Keys.PageUp), new Hotkey(Hotkey.Ctrl | Hotkey.Alt, Keys.PageDown), default(Hotkey) };
+        readonly Hotkey[] held = new Hotkey[3];
+        readonly string[] trouble = { "", "", "" };
+        readonly int[] last = new int[3];
         bool paused;
 
         public event Action<int> Pressed;
-        public event Action Changed;
+        public event Action Toggled, Changed;
 
         public Hotkeys()
         {
@@ -85,12 +85,12 @@ namespace LetThereBeLight
 
         public void Apply()
         {
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < held.Length; i++)
                 if (held[i].Good && (paused || !Settings.Shortcuts || !held[i].Equals(Settings.Shortcut(i)))) Release(i);
-            for (int i = 0; i < 2 && !paused; i++)
+            for (int i = 0; i < held.Length && !paused; i++)
             {
                 if (held[i].Good) continue;
-                trouble[i] = Settings.Shortcuts ? Take(i, Settings.Shortcut(i)) : "";
+                trouble[i] = Settings.Shortcuts && Settings.Shortcut(i).Good ? Take(i, Settings.Shortcut(i)) : "";
             }
             Changed?.Invoke();
         }
@@ -112,11 +112,19 @@ namespace LetThereBeLight
             return true;
         }
 
+        public void Clear(int which)
+        {
+            trouble[which] = "";
+            Release(which);
+            Settings.SetShortcut(which, default(Hotkey));
+        }
+
         string Take(int which, Hotkey keys)
         {
-            int other = 1 - which;
-            if (keys.Equals(Settings.Shortcut(other))) return "Already used for " + Names[other].ToLowerInvariant();
-            if (RegisterHotKey(Handle, which + 1, (uint)keys.Mods, (uint)keys.Key)) { held[which] = keys; return ""; }
+            const int noRepeat = 0x4000;
+            for (int i = 0; i < held.Length; i++)
+                if (i != which && keys.Equals(Settings.Shortcut(i))) return "Already used for " + Names[i].ToLowerInvariant();
+            if (RegisterHotKey(Handle, which + 1, (uint)(which == Panel ? keys.Mods | noRepeat : keys.Mods), (uint)keys.Key)) { held[which] = keys; return ""; }
             return (Marshal.GetLastWin32Error() == 1409 ? "Another app uses " : "Windows does not allow ") + keys;
         }
 
@@ -131,17 +139,16 @@ namespace LetThereBeLight
             const int hotkey = 0x312;
             if (m.Msg != hotkey) { base.WndProc(ref m); return; }
             int which = (int)m.WParam - 1;
-            if (which < 0 || which > 1) return;
+            if (which < 0 || which >= held.Length) return;
             int now = Environment.TickCount;
             if (now - last[which] >= 0 && now - last[which] < 50) return;
             last[which] = now;
-            Pressed?.Invoke(which == 0 ? 1 : -1);
+            if (which == Panel) Toggled?.Invoke(); else Pressed?.Invoke(which == 0 ? 1 : -1);
         }
 
         public void Dispose()
         {
-            Release(0);
-            Release(1);
+            for (int i = 0; i < held.Length; i++) Release(i);
             DestroyHandle();
         }
 

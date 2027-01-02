@@ -1550,7 +1550,7 @@ namespace LetThereBeLight
             yes("keys survive saving", Hotkey.Load(odd.Save(), fallback).Equals(odd));
             foreach (string bad in new[] { "", "x", "3", "0,33", "4,33", "3,17", "16,33", "-1,33", "3,9999", "3,33,1", "3,x" })
                 yes("bad saved keys '" + bad + "' use the suggested ones", Hotkey.Load(bad, fallback).Equals(fallback));
-            yes("suggested keys are allowed", Hotkeys.Suggested.All(k => k.Good));
+            yes("suggested keys are allowed", Hotkeys.Suggested.Take(2).All(k => k.Good));
             yes("a key needs ctrl, alt or win", !new Hotkey(0, Keys.F5).Good && !new Hotkey(Hotkey.Shift, Keys.A).Good && new Hotkey(Hotkey.Win, Keys.F5).Good);
             yes("ctrl alone is not a shortcut", !new Hotkey(Hotkey.Ctrl, Keys.ControlKey).Good);
             yes("keys read well", fallback.ToString() == "Ctrl + Alt + Page Up" && new Hotkey(Hotkey.Ctrl | Hotkey.Shift | Hotkey.Win, Keys.D5).ToString() == "Ctrl + Shift + Win + 5");
@@ -1600,6 +1600,51 @@ namespace LetThereBeLight
                 ours.Apply();
             }
             using (var next = new Hotkeys()) yes("quitting frees the keys", Free(next, odd));
+            Settings.Shortcuts = false;
+            TestPanelShortcut(yes, odd);
+        }
+
+        static void TestPanelShortcut(Action<string, bool> yes, Hotkey brighter)
+        {
+            var chosen = new Hotkey(Hotkey.Ctrl | Hotkey.Alt | Hotkey.Shift, Keys.F20);
+            Settings.Shortcuts = true;
+            using (var engine = Fake(Screen("a", "DELL", true, 40)))
+            using (var auto = new Auto(engine))
+            using (var flyout = new Flyout(engine, auto))
+            using (var ours = new Hotkeys())
+            using (var theirs = new Hotkeys())
+            {
+                ours.Apply();
+                yes("the sliders have no keys at first", !Settings.Shortcut(Hotkeys.Panel).Good && ours.Trouble(Hotkeys.Panel) == "");
+                yes("the sliders cannot share keys", !ours.Offer(Hotkeys.Panel, brighter) && ours.Trouble(Hotkeys.Panel) == "Already used for brighter");
+                yes("the sliders take free keys", ours.Offer(Hotkeys.Panel, chosen));
+                Settings.Use(Settings.Folder);
+                ours.Apply();
+                yes("the keys of the sliders are in the file", Settings.Shortcut(Hotkeys.Panel).Equals(chosen) && ours.Trouble(Hotkeys.Panel) == "" && !Free(theirs, chosen));
+                yes("brighter cannot use the keys of the sliders", !ours.Offer(0, chosen) && ours.Trouble(0) == "Already used for sliders");
+                ours.Apply();
+
+                int moved = 0;
+                ours.Pressed += way => moved++;
+                ours.Toggled += () => flyout.Toggle(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
+                flyout.Sync(true);
+                Action press = () => { Thread.Sleep(70); SendMessage(ours.Handle, 0x312, (IntPtr)(Hotkeys.Panel + 1), IntPtr.Zero); };
+                press();
+                yes("the shortcut opens the sliders", flyout.Visible);
+                yes("the first slider is marked when keys open the panel", (bool)typeof(Flyout).GetField("cues", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(flyout));
+                press();
+                yes("the shortcut closes the sliders", !flyout.Visible);
+                press();
+                yes("it opens again at once", flyout.Visible);
+                flyout.Dismiss();
+                yes("the shortcut changes no level", moved == 0 && engine.Snapshot()[0].Value == 40);
+
+                ours.Clear(Hotkeys.Panel);
+                ours.Apply();
+                yes("the keys of the sliders can be removed", !Settings.Shortcut(Hotkeys.Panel).Good && ours.Trouble(Hotkeys.Panel) == "" && Free(theirs, chosen));
+                Settings.Use(Settings.Folder);
+                yes("removed keys stay away", !Settings.Shortcut(Hotkeys.Panel).Good);
+            }
             Settings.Shortcuts = false;
         }
 
@@ -2385,6 +2430,12 @@ namespace LetThereBeLight
                 yes("pressing keys in a box picks them", press(Keys.Control | Keys.Alt | Keys.Shift | Keys.F21) && Settings.Shortcut(0).Equals(chosen) && field.AccessibilityObject.Value == chosen.ToString());
                 yes("a bare key says what is missing", press(Keys.A) && Settings.Shortcut(0).Equals(chosen) && field.AccessibilityObject.Description == "Add Ctrl, Alt or Win");
                 yes("tab still leaves the box", !press(Keys.Tab) && !press(Keys.Shift | Keys.Tab));
+                yes("delete keeps the keys for brighter", press(Keys.Delete) && Settings.Shortcut(0).Equals(chosen));
+                field = All(window).OfType<KeyField>().Last();
+                field.Focus();
+                yes("the box for the sliders starts empty", field.AccessibilityObject.Name == "Sliders" && field.AccessibilityObject.Value == "Not set");
+                yes("the box for the sliders takes keys", press(Keys.Control | Keys.Alt | Keys.Shift | Keys.F20) && field.AccessibilityObject.Value == "Ctrl + Alt + Shift + F20");
+                yes("delete empties the box for the sliders", press(Keys.Delete) && field.AccessibilityObject.Value == "Not set" && !Settings.Shortcut(Hotkeys.Panel).Good);
                 window.Close();
             }
             Settings.Shortcuts = false;
