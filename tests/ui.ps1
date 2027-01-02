@@ -100,8 +100,11 @@ try {
     Test-Value 'one scroll notch' $([W]::External()) 69
     for ($i = 0; $i -lt 8; $i++) { [W]::Send($h, 0x20A, (15 -shl 16), $r.L + 196 * $state.s, $r.T + ($row + 26) * $state.s) }; Start-Sleep -Milliseconds 600
     Test-Value 'eight small touchpad steps are one notch' $([W]::External()) 74
+    $apart = [W]::External() - (& $panel)
     Send-At 0x201 1 147 56; Send-At 0x202 0 147 56; Start-Sleep -Milliseconds 900
-    Test-Value 'all, external' $([W]::External()) 50; Test-Value 'all, laptop' $(& $panel) 50
+    Test-Value 'all, middle of the screens' $([math]::Floor(([W]::External() + (& $panel)) / 2 + 0.5)) 50; Test-Value 'all keeps the difference' $([W]::External() - (& $panel)) $apart
+    foreach ($y in $row, ($row + 90)) { Send-At 0x201 1 147 $y; Send-At 0x202 0 147 $y; Start-Sleep -Milliseconds 700 }
+    Test-Value 'both at the middle, external' $([W]::External()) 50; Test-Value 'both at the middle, laptop' $(& $panel) 50
     Add-Type -AssemblyName System.Drawing
     [void][W]::GetWindowRect($h, [ref]$r)
     $shot = New-Object Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T)
